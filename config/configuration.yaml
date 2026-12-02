@@ -297,34 +297,58 @@ template:
         unique_id: goe_ks_spitzenlast_status
         icon: "mdi:shield-flash"
         state: >
-          {% set max_w = (states('input_number.goe_ks_max_netzbezug_kw') | float(11)) * 1000 %}
-          {% set bezug = states('sensor.solarnet_ks_leistung_netzbezug') | float(0) %}
-          {% set einsp = states('sensor.solarnet_ks_leistung_netzeinspeisung') | float(0) %}
-          {% set car_w = states('sensor.goe_337853_nrg_11') | float(0) %}
-          {% set avail_w = [0, (max_w - (bezug - einsp - car_w)) | round(0)] | max %}
-          {% if avail_w < 1380 %}
-            Limit voll ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW – Pause)
-          {% elif car_w > 100 and avail_w < 11000 and bezug > (max_w * 0.85) %}
-            Gedrosselt (max. {{ (avail_w / 1000) | round(1) }} kW frei)
+          {% if is_state('automation.go_e_ks_pv_uberschuss_regelung', 'off') %}
+            Deaktiviert (Automatik AUS)
+          {% elif not has_value('sensor.solarnet_ks_leistung_netzbezug') %}
+            Fronius offline (Schutz pausiert)
           {% else %}
-            Frei ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW)
+            {% set max_w = (states('input_number.goe_ks_max_netzbezug_kw') | float(11)) * 1000 %}
+            {% set bezug = states('sensor.solarnet_ks_leistung_netzbezug') | float(0) %}
+            {% set einsp = states('sensor.solarnet_ks_leistung_netzeinspeisung') | float(0) %}
+            {% set car_w = states('sensor.goe_337853_nrg_11') | float(0) %}
+            {% set avail_w = [0, (max_w - (bezug - einsp - car_w)) | round(0)] | max %}
+            {% set peak_on = is_state('input_boolean.goe_ks_spitzenlast_aktiv', 'on') %}
+            {% if peak_on and states('select.goe_337853_frc') == '1' %}
+              Aktiv – Pause ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW)
+            {% elif peak_on %}
+              {% set p_txt = '1p' if states('select.goe_337853_psm') == '1' else '3p' %}
+              Aktiv – regelt runter ({{ p_txt }} · {{ states('number.goe_337853_amp') | int(0) }} A | {{ (bezug / 1000) | round(1) }}/{{ (max_w / 1000) | round(1) }} kW)
+            {% elif avail_w < 1380 %}
+              Limit voll ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW – Pause)
+            {% elif car_w > 100 and avail_w < 11000 and bezug > (max_w * 0.85) %}
+              Gedrosselt (max. {{ (avail_w / 1000) | round(1) }} kW frei)
+            {% else %}
+              Frei ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW)
+            {% endif %}
           {% endif %}
 
       - name: "go-e GS Spitzenlast-Schutz Status"
         unique_id: goe_gs_spitzenlast_status
         icon: "mdi:shield-flash"
         state: >
-          {% set max_w = (states('input_number.goe_gs_max_netzbezug_kw') | float(15)) * 1000 %}
-          {% set bezug = states('sensor.solarnet_gs_leistung_netzbezug') | float(0) %}
-          {% set einsp = states('sensor.solarnet_gs_leistung_netzeinspeisung') | float(0) %}
-          {% set car_w = states('sensor.goe_081320_nrg_11') | float(0) %}
-          {% set avail_w = [0, (max_w - (bezug - einsp - car_w)) | round(0)] | max %}
-          {% if avail_w < 1380 %}
-            Limit voll ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW – Pause)
-          {% elif car_w > 100 and avail_w < 11000 and bezug > (max_w * 0.85) %}
-            Gedrosselt (max. {{ (avail_w / 1000) | round(1) }} kW frei)
+          {% if is_state('automation.go_e_gs_pv_uberschuss_regelung', 'off') %}
+            Deaktiviert (Automatik AUS)
+          {% elif not has_value('sensor.solarnet_gs_leistung_netzbezug') %}
+            Fronius offline (Schutz pausiert)
           {% else %}
-            Frei ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW)
+            {% set max_w = (states('input_number.goe_gs_max_netzbezug_kw') | float(15)) * 1000 %}
+            {% set bezug = states('sensor.solarnet_gs_leistung_netzbezug') | float(0) %}
+            {% set einsp = states('sensor.solarnet_gs_leistung_netzeinspeisung') | float(0) %}
+            {% set car_w = states('sensor.goe_081320_nrg_11') | float(0) %}
+            {% set avail_w = [0, (max_w - (bezug - einsp - car_w)) | round(0)] | max %}
+            {% set peak_on = is_state('input_boolean.goe_gs_spitzenlast_aktiv', 'on') %}
+            {% if peak_on and states('select.goe_081320_frc') == '1' %}
+              Aktiv – Pause ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW)
+            {% elif peak_on %}
+              {% set p_txt = '1p' if states('select.goe_081320_psm') == '1' else '3p' %}
+              Aktiv – regelt runter ({{ p_txt }} · {{ states('number.goe_081320_amp') | int(0) }} A | {{ (bezug / 1000) | round(1) }}/{{ (max_w / 1000) | round(1) }} kW)
+            {% elif avail_w < 1380 %}
+              Limit voll ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW – Pause)
+            {% elif car_w > 100 and avail_w < 11000 and bezug > (max_w * 0.85) %}
+              Gedrosselt (max. {{ (avail_w / 1000) | round(1) }} kW frei)
+            {% else %}
+              Frei ({{ (bezug / 1000) | round(1) }} / {{ (max_w / 1000) | round(1) }} kW)
+            {% endif %}
           {% endif %}
 
       - name: "EEG-Überschuss Status"
@@ -345,6 +369,365 @@ template:
           {% else %}
             Bereit (Kein Hof-Überschuss · {{ (hof_einsp / 1000) | round(2) }} kW)
           {% endif %}
+
+      - name: "Heizungsanforderung Diagnose"
+        unique_id: heizungsanforderung_diagnose
+        icon: >
+          {% set bats = ['binary_sensor.wz_thermostat_battery','binary_sensor.thermostat_schlafzimmer_battery','binary_sensor.thermostat_kinderzimmer_battery','binary_sensor.thermostat_bad_battery','binary_sensor.thermostat_wc_og_battery','binary_sensor.thermostat_wc_eg_battery','binary_sensor.thermostat_technik_battery'] %}
+          {% set temps = ['sensor.wz_thermostat_temperature','sensor.thermostat_schlafzimmer_temperature','sensor.thermostat_kinderzimmer_temperature','sensor.thermostat_bad_temperature','sensor.thermostat_wc_og_temperature','sensor.thermostat_wc_eg_temperature','sensor.thermostat_technik_temperature'] %}
+          {% set valves = ['sensor.heizkreislauf_1','sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9','sensor.hk1','sensor.hk2','sensor.hk3','sensor.hk4','sensor.hk5','sensor.hk6'] %}
+          {% set anf = is_state('switch.schaltaktor_fur_heizungsanlagen_channel1', 'on') %}
+          {% set bat_bad = bats | select('is_state', 'on') | list | length > 0 %}
+          {% set off_bad = (temps + valves) | reject('has_value') | list | length > 0 %}
+          {% set sum_v = valves | select('has_value') | map('states') | map('float', 0) | sum %}
+          {% if bat_bad or off_bad or (anf and sum_v == 0) %}
+            mdi:fire-alert
+          {% elif anf %}
+            mdi:fire
+          {% else %}
+            mdi:radiator-off
+          {% endif %}
+        state: >
+          {% set anf = is_state('switch.schaltaktor_fur_heizungsanlagen_channel1', 'on') %}
+          {% set rooms = [
+            {'name': 'Bad', 'temp': 'sensor.thermostat_bad_temperature', 'bat': 'binary_sensor.thermostat_bad_battery', 'valves': ['sensor.hk1']},
+            {'name': 'WZ', 'temp': 'sensor.wz_thermostat_temperature', 'bat': 'binary_sensor.wz_thermostat_battery', 'valves': ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9']},
+            {'name': 'KiZi', 'temp': 'sensor.thermostat_kinderzimmer_temperature', 'bat': 'binary_sensor.thermostat_kinderzimmer_battery', 'valves': ['sensor.hk2','sensor.hk3']},
+            {'name': 'SZ', 'temp': 'sensor.thermostat_schlafzimmer_temperature', 'bat': 'binary_sensor.thermostat_schlafzimmer_battery', 'valves': ['sensor.hk4','sensor.hk5']},
+            {'name': 'WC OG', 'temp': 'sensor.thermostat_wc_og_temperature', 'bat': 'binary_sensor.thermostat_wc_og_battery', 'valves': ['sensor.hk6']},
+            {'name': 'WC EG', 'temp': 'sensor.thermostat_wc_eg_temperature', 'bat': 'binary_sensor.thermostat_wc_eg_battery', 'valves': ['sensor.heizkreislauf_1']},
+            {'name': 'Technik', 'temp': 'sensor.thermostat_technik_temperature', 'bat': 'binary_sensor.thermostat_technik_battery', 'valves': []}
+          ] %}
+          {% set ns = namespace(active=[], bats=[], off_t=[], off_v=[], on_t=0, on_v=0, sum_v=0) %}
+          {% for r in rooms %}
+            {% if has_value(r.temp) %}{% set ns.on_t = ns.on_t + 1 %}{% else %}{% set ns.off_t = ns.off_t + [r.name ~ ' Thermostat'] %}{% endif %}
+            {% if is_state(r.bat, 'on') %}{% set ns.bats = ns.bats + [r.name] %}{% endif %}
+            {% set rv = namespace(vals=[]) %}
+            {% for v in r.valves %}
+              {% if has_value(v) %}
+                {% set ns.on_v = ns.on_v + 1 %}
+                {% set val = states(v) | float(0) | round(0) | int %}
+                {% set rv.vals = rv.vals + [val] %}
+                {% set ns.sum_v = ns.sum_v + val %}
+              {% else %}
+                {% set ns.off_v = ns.off_v + [r.name ~ ' (' ~ v.split('.')[1] ~ ')'] %}
+              {% endif %}
+            {% endfor %}
+            {% if rv.vals | length > 0 and (rv.vals | max) > 0 %}
+              {% set ns.active = ns.active + [{'name': r.name, 'max': rv.vals | max}] %}
+            {% endif %}
+          {% endfor %}
+          {% set sorted_active = ns.active | sort(attribute='max', reverse=true) %}
+          {% set parts = namespace(s=[]) %}
+          {% for a in sorted_active %}{% set parts.s = parts.s + [a.name ~ ' ' ~ a.max ~ '%'] %}{% endfor %}
+          {% set issues = ns.bats + ns.off_t + ns.off_v %}
+          {% if anf %}
+            {% if ns.bats | length > 0 or ns.off_t | length > 0 %}
+              {% if ns.sum_v == 0 %}
+                {% set out = '🚨 EIN (Batterie/Funk: ' ~ (ns.bats + ns.off_t) | join(', ') ~ ' · alle Ventile 0%)' %}
+              {% else %}
+                {% set out = '⚠️ EIN (Batterie/Funk: ' ~ (ns.bats + ns.off_t) | join(', ') ~ ') – ' ~ (parts.s | join(', ')) %}
+              {% endif %}
+            {% elif ns.sum_v == 0 %}
+              {% set out = '🚨 HÄNGT: EIN obwohl alle Ventile 0 %!' %}
+            {% else %}
+              {% set out = 'EIN – Heizt: ' ~ (parts.s | join(', ')) %}
+            {% endif %}
+          {% else %}
+            {% if issues | length > 0 %}
+              {% set out = '⚠️ AUS (Batterie/Funk prüfen: ' ~ (issues | join(', ')) ~ ')' %}
+            {% else %}
+              {% set out = 'AUS – Kein Wärmebedarf (' ~ ns.on_t ~ '/7 Thermostate & ' ~ ns.on_v ~ '/14 HK OK)' %}
+            {% endif %}
+          {% endif %}
+          {{ out[:255] }}
+        attributes:
+          anforderung_aktiv: "{{ is_state('switch.schaltaktor_fur_heizungsanlagen_channel1', 'on') }}"
+          aktive_raeume: >
+            {% set rooms = [
+              {'name': 'Badezimmer', 'climate': 'climate.bad', 'valves': ['sensor.hk1']},
+              {'name': 'Wohnzimmer', 'climate': 'climate.wohnzimmer', 'valves': ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9']},
+              {'name': 'Kinderzimmer', 'climate': 'climate.kinderzimmer', 'valves': ['sensor.hk2','sensor.hk3']},
+              {'name': 'Schlafzimmer', 'climate': 'climate.schlafzimmer', 'valves': ['sensor.hk4','sensor.hk5']},
+              {'name': 'WC OG', 'climate': 'climate.wc_og', 'valves': ['sensor.hk6']},
+              {'name': 'WC EG', 'climate': 'climate.wc_eg', 'valves': ['sensor.heizkreislauf_1']}
+            ] %}
+            {% set ns = namespace(res=[]) %}
+            {% for r in rooms %}
+              {% set vals = r.valves | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+              {% if vals | length > 0 and (vals | max) > 0 %}
+                {% set ist = state_attr(r.climate, 'current_temperature') %}
+                {% set soll = state_attr(r.climate, 'temperature') %}
+                {% set ns.res = ns.res + [{'raum': r.name, 'ventil': vals | max, 'ist': ist, 'soll': soll}] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.res | sort(attribute='ventil', reverse=true) }}
+          batterie_warnungen: >
+            {% set items = [
+              ('Wohnzimmer', 'binary_sensor.wz_thermostat_battery'),
+              ('Schlafzimmer', 'binary_sensor.thermostat_schlafzimmer_battery'),
+              ('Kinderzimmer', 'binary_sensor.thermostat_kinderzimmer_battery'),
+              ('Badezimmer', 'binary_sensor.thermostat_bad_battery'),
+              ('WC OG', 'binary_sensor.thermostat_wc_og_battery'),
+              ('WC EG', 'binary_sensor.thermostat_wc_eg_battery'),
+              ('Technik', 'binary_sensor.thermostat_technik_battery')
+            ] %}
+            {% set ns = namespace(res=[]) %}
+            {% for name, eid in items %}
+              {% if is_state(eid, 'on') %}{% set ns.res = ns.res + [name] %}{% endif %}
+            {% endfor %}
+            {{ ns.res }}
+          offline_geraete: >
+            {% set items = [
+              ('Wohnzimmer Thermostat', 'sensor.wz_thermostat_temperature'),
+              ('Schlafzimmer Thermostat', 'sensor.thermostat_schlafzimmer_temperature'),
+              ('Kinderzimmer Thermostat', 'sensor.thermostat_kinderzimmer_temperature'),
+              ('Badezimmer Thermostat', 'sensor.thermostat_bad_temperature'),
+              ('WC OG Thermostat', 'sensor.thermostat_wc_og_temperature'),
+              ('WC EG Thermostat', 'sensor.thermostat_wc_eg_temperature'),
+              ('Technik Thermostat', 'sensor.thermostat_technik_temperature'),
+              ('WC EG HK1', 'sensor.heizkreislauf_1'),
+              ('WZ HK3', 'sensor.heizkreislauf_3'),
+              ('WZ HK4', 'sensor.heizkreislauf_4'),
+              ('WZ HK5', 'sensor.heizkreislauf_5'),
+              ('WZ HK6', 'sensor.heizkreislauf_6'),
+              ('WZ HK7', 'sensor.heizkreislauf_7'),
+              ('WZ HK8', 'sensor.heizkreislauf_8'),
+              ('WZ HK9', 'sensor.heizkreislauf_9'),
+              ('Bad HK1', 'sensor.hk1'),
+              ('KiZi HK2', 'sensor.hk2'),
+              ('KiZi HK3', 'sensor.hk3'),
+              ('SZ HK4', 'sensor.hk4'),
+              ('SZ HK5', 'sensor.hk5'),
+              ('WC OG HK6', 'sensor.hk6')
+            ] %}
+            {% set ns = namespace(res=[]) %}
+            {% for name, eid in items %}
+              {% if not has_value(eid) %}{% set ns.res = ns.res + [name] %}{% endif %}
+            {% endfor %}
+            {{ ns.res }}
+          thermostate_online: >
+            {% set temps = ['sensor.wz_thermostat_temperature','sensor.thermostat_schlafzimmer_temperature','sensor.thermostat_kinderzimmer_temperature','sensor.thermostat_bad_temperature','sensor.thermostat_wc_og_temperature','sensor.thermostat_wc_eg_temperature','sensor.thermostat_technik_temperature'] %}
+            {{ (temps | select('has_value') | list | length) }}/7
+          batterien_ok: >
+            {% set bats = ['binary_sensor.wz_thermostat_battery','binary_sensor.thermostat_schlafzimmer_battery','binary_sensor.thermostat_kinderzimmer_battery','binary_sensor.thermostat_bad_battery','binary_sensor.thermostat_wc_og_battery','binary_sensor.thermostat_wc_eg_battery','binary_sensor.thermostat_technik_battery'] %}
+            {{ 7 - (bats | select('is_state', 'on') | list | length) }}/7
+          heizkreise_online: >
+            {% set valves = ['sensor.heizkreislauf_1','sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9','sensor.hk1','sensor.hk2','sensor.hk3','sensor.hk4','sensor.hk5','sensor.hk6'] %}
+            {{ (valves | select('has_value') | list | length) }}/14
+          haengt_verdacht: >
+            {% set anf = is_state('switch.schaltaktor_fur_heizungsanlagen_channel1', 'on') %}
+            {% set bats = ['binary_sensor.wz_thermostat_battery','binary_sensor.thermostat_schlafzimmer_battery','binary_sensor.thermostat_kinderzimmer_battery','binary_sensor.thermostat_bad_battery','binary_sensor.thermostat_wc_og_battery','binary_sensor.thermostat_wc_eg_battery','binary_sensor.thermostat_technik_battery'] %}
+            {% set temps = ['sensor.wz_thermostat_temperature','sensor.thermostat_schlafzimmer_temperature','sensor.thermostat_kinderzimmer_temperature','sensor.thermostat_bad_temperature','sensor.thermostat_wc_og_temperature','sensor.thermostat_wc_eg_temperature','sensor.thermostat_technik_temperature'] %}
+            {% set valves = ['sensor.heizkreislauf_1','sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9','sensor.hk1','sensor.hk2','sensor.hk3','sensor.hk4','sensor.hk5','sensor.hk6'] %}
+            {% set sum_v = valves | select('has_value') | map('states') | map('float', 0) | sum %}
+            {% set bat_bad = bats | select('is_state', 'on') | list | length > 0 %}
+            {% set off_t = temps | reject('has_value') | list | length > 0 %}
+            {{ anf and (sum_v == 0 or bat_bad or off_t) }}
+
+      - name: "Heizkreis Wohnzimmer"
+        unique_id: heizkreis_wohnzimmer_status
+        icon: "mdi:heating-coil"
+        state: >
+          {% set eids = ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9'] %}
+          {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+          {% set on = vals | length %}
+          {% set tot = eids | length %}
+          {% if on == 0 %}
+            Offline (0/{{ tot }} online ⚠️)
+          {% else %}
+            {% set mn = vals | min %}
+            {% set mx = vals | max %}
+            {% set pct_str = (mn ~ ' %') if mn == mx else (mn ~ '–' ~ mx ~ ' %') %}
+            {% set warn = ' ⚠️' if (on < tot or mn != mx) else '' %}
+            {{ pct_str }} ({{ on }}/{{ tot }} online{{ warn }})
+          {% endif %}
+        attributes:
+          valve_pct: >
+            {% set eids = ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | max if vals | length > 0 else none }}
+          min_pct: >
+            {% set eids = ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | min if vals | length > 0 else none }}
+          max_pct: >
+            {% set eids = ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | max if vals | length > 0 else none }}
+          uniform: >
+            {% set eids = ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ (vals | length == eids | length) and ((vals | min) == (vals | max)) }}
+          online_count: >
+            {% set eids = ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9'] %}
+            {{ eids | select('has_value') | list | length }}
+          total_count: 7
+          status_label: >
+            {% set eids = ['sensor.heizkreislauf_3','sensor.heizkreislauf_4','sensor.heizkreislauf_5','sensor.heizkreislauf_6','sensor.heizkreislauf_7','sensor.heizkreislauf_8','sensor.heizkreislauf_9'] %}
+            {{ eids | select('has_value') | list | length }}/7
+
+      - name: "Heizkreis Schlafzimmer"
+        unique_id: heizkreis_schlafzimmer_status
+        icon: "mdi:heating-coil"
+        state: >
+          {% set eids = ['sensor.hk4','sensor.hk5'] %}
+          {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+          {% set on = vals | length %}
+          {% set tot = eids | length %}
+          {% if on == 0 %}
+            Offline (0/{{ tot }} online ⚠️)
+          {% else %}
+            {% set mn = vals | min %}
+            {% set mx = vals | max %}
+            {% set pct_str = (mn ~ ' %') if mn == mx else (mn ~ '–' ~ mx ~ ' %') %}
+            {% set warn = ' ⚠️' if (on < tot or mn != mx) else '' %}
+            {{ pct_str }} ({{ on }}/{{ tot }} online{{ warn }})
+          {% endif %}
+        attributes:
+          valve_pct: >
+            {% set eids = ['sensor.hk4','sensor.hk5'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | max if vals | length > 0 else none }}
+          min_pct: >
+            {% set eids = ['sensor.hk4','sensor.hk5'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | min if vals | length > 0 else none }}
+          max_pct: >
+            {% set eids = ['sensor.hk4','sensor.hk5'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | max if vals | length > 0 else none }}
+          uniform: >
+            {% set eids = ['sensor.hk4','sensor.hk5'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ (vals | length == eids | length) and ((vals | min) == (vals | max)) }}
+          online_count: >
+            {% set eids = ['sensor.hk4','sensor.hk5'] %}
+            {{ eids | select('has_value') | list | length }}
+          total_count: 2
+          status_label: >
+            {% set eids = ['sensor.hk4','sensor.hk5'] %}
+            {{ eids | select('has_value') | list | length }}/2
+
+      - name: "Heizkreis Kinderzimmer"
+        unique_id: heizkreis_kinderzimmer_status
+        icon: "mdi:heating-coil"
+        state: >
+          {% set eids = ['sensor.hk2','sensor.hk3'] %}
+          {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+          {% set on = vals | length %}
+          {% set tot = eids | length %}
+          {% if on == 0 %}
+            Offline (0/{{ tot }} online ⚠️)
+          {% else %}
+            {% set mn = vals | min %}
+            {% set mx = vals | max %}
+            {% set pct_str = (mn ~ ' %') if mn == mx else (mn ~ '–' ~ mx ~ ' %') %}
+            {% set warn = ' ⚠️' if (on < tot or mn != mx) else '' %}
+            {{ pct_str }} ({{ on }}/{{ tot }} online{{ warn }})
+          {% endif %}
+        attributes:
+          valve_pct: >
+            {% set eids = ['sensor.hk2','sensor.hk3'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | max if vals | length > 0 else none }}
+          min_pct: >
+            {% set eids = ['sensor.hk2','sensor.hk3'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | min if vals | length > 0 else none }}
+          max_pct: >
+            {% set eids = ['sensor.hk2','sensor.hk3'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals | max if vals | length > 0 else none }}
+          uniform: >
+            {% set eids = ['sensor.hk2','sensor.hk3'] %}
+            {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ (vals | length == eids | length) and ((vals | min) == (vals | max)) }}
+          online_count: >
+            {% set eids = ['sensor.hk2','sensor.hk3'] %}
+            {{ eids | select('has_value') | list | length }}
+          total_count: 2
+          status_label: >
+            {% set eids = ['sensor.hk2','sensor.hk3'] %}
+            {{ eids | select('has_value') | list | length }}/2
+
+      - name: "Heizkreis Badezimmer"
+        unique_id: heizkreis_badezimmer_status
+        icon: "mdi:heating-coil"
+        state: >
+          {% set eids = ['sensor.hk1'] %}
+          {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+          {% if vals | length == 0 %}
+            Offline (0/1 online ⚠️)
+          {% else %}
+            {{ vals[0] }} % (1/1 online)
+          {% endif %}
+        attributes:
+          valve_pct: >
+            {% set vals = ['sensor.hk1'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          min_pct: >
+            {% set vals = ['sensor.hk1'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          max_pct: >
+            {% set vals = ['sensor.hk1'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          uniform: "{{ has_value('sensor.hk1') }}"
+          online_count: "{{ 1 if has_value('sensor.hk1') else 0 }}"
+          total_count: 1
+          status_label: "{{ '1/1' if has_value('sensor.hk1') else '0/1' }}"
+
+      - name: "Heizkreis WC OG"
+        unique_id: heizkreis_wc_og_status
+        icon: "mdi:heating-coil"
+        state: >
+          {% set eids = ['sensor.hk6'] %}
+          {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+          {% if vals | length == 0 %}
+            Offline (0/1 online ⚠️)
+          {% else %}
+            {{ vals[0] }} % (1/1 online)
+          {% endif %}
+        attributes:
+          valve_pct: >
+            {% set vals = ['sensor.hk6'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          min_pct: >
+            {% set vals = ['sensor.hk6'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          max_pct: >
+            {% set vals = ['sensor.hk6'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          uniform: "{{ has_value('sensor.hk6') }}"
+          online_count: "{{ 1 if has_value('sensor.hk6') else 0 }}"
+          total_count: 1
+          status_label: "{{ '1/1' if has_value('sensor.hk6') else '0/1' }}"
+
+      - name: "Heizkreis WC EG"
+        unique_id: heizkreis_wc_eg_status
+        icon: "mdi:heating-coil"
+        state: >
+          {% set eids = ['sensor.heizkreislauf_1'] %}
+          {% set vals = eids | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+          {% if vals | length == 0 %}
+            Offline (0/1 online ⚠️)
+          {% else %}
+            {{ vals[0] }} % (1/1 online)
+          {% endif %}
+        attributes:
+          valve_pct: >
+            {% set vals = ['sensor.heizkreislauf_1'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          min_pct: >
+            {% set vals = ['sensor.heizkreislauf_1'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          max_pct: >
+            {% set vals = ['sensor.heizkreislauf_1'] | select('has_value') | map('states') | map('float', 0) | map('round', 0) | map('int') | list %}
+            {{ vals[0] if vals | length > 0 else none }}
+          uniform: "{{ has_value('sensor.heizkreislauf_1') }}"
+          online_count: "{{ 1 if has_value('sensor.heizkreislauf_1') else 0 }}"
+          total_count: 1
+          status_label: "{{ '1/1' if has_value('sensor.heizkreislauf_1') else '0/1' }}"
 
   - trigger:
       - trigger: state
@@ -391,6 +774,84 @@ template:
           {% else %}
             {{ this.state | default(0.0) }}
           {% endif %}
+
+  - trigger:
+      - trigger: event
+        event_type: goe_spitzenlast_log
+        event_data:
+          site: ks
+    sensor:
+      - name: "go-e KS Spitzenlast Protokoll"
+        unique_id: goe_ks_spitzenlast_protokoll
+        icon: "mdi:clipboard-text-clock"
+        state: >
+          {% set ev = trigger.event.data %}
+          {{ now().strftime('%d.%m. %H:%M') }} · {{ ev.get('action', 'info') }} ({{ ev.get('grid_kw', 0) | float(0) | round(1) }} kW)
+        attributes:
+          month_key: "{{ now().strftime('%Y-%m') }}"
+          month_count: >
+            {% set cur_m = now().strftime('%Y-%m') %}
+            {% set prev_m = this.attributes.get('month_key', cur_m) %}
+            {% set prev_c = (this.attributes.get('month_count', 0) | int(0)) if prev_m == cur_m else 0 %}
+            {% set is_eingriff = trigger.event.data.get('action', '') in ['throttle', 'pause'] %}
+            {{ prev_c + (1 if is_eingriff else 0) }}
+          max_peak_kw: >
+            {% set cur_m = now().strftime('%Y-%m') %}
+            {% set prev_m = this.attributes.get('month_key', cur_m) %}
+            {% set prev_max = (this.attributes.get('max_peak_kw', 0) | float(0)) if prev_m == cur_m else 0.0 %}
+            {% set gw = trigger.event.data.get('grid_kw', 0) | float(0) %}
+            {{ [prev_max, gw] | max | round(2) }}
+          last_event: "{{ now().strftime('%d.%m.%Y %H:%M:%S') }} – {{ trigger.event.data.get('detail', '') }}"
+          entries: >
+            {% set prev = this.attributes.get('entries', []) %}
+            {% if prev is not iterable or prev is string %}{% set prev = [] %}{% endif %}
+            {% set item = {
+              'ts': now().strftime('%d.%m. %H:%M'),
+              'action': trigger.event.data.get('action', ''),
+              'detail': trigger.event.data.get('detail', ''),
+              'grid_kw': trigger.event.data.get('grid_kw', 0) | float(0) | round(2),
+              'limit_kw': trigger.event.data.get('limit_kw', 0) | float(0) | round(1)
+            } %}
+            {{ ([item] + (prev | list))[:20] }}
+
+  - trigger:
+      - trigger: event
+        event_type: goe_spitzenlast_log
+        event_data:
+          site: gs
+    sensor:
+      - name: "go-e GS Spitzenlast Protokoll"
+        unique_id: goe_gs_spitzenlast_protokoll
+        icon: "mdi:clipboard-text-clock"
+        state: >
+          {% set ev = trigger.event.data %}
+          {{ now().strftime('%d.%m. %H:%M') }} · {{ ev.get('action', 'info') }} ({{ ev.get('grid_kw', 0) | float(0) | round(1) }} kW)
+        attributes:
+          month_key: "{{ now().strftime('%Y-%m') }}"
+          month_count: >
+            {% set cur_m = now().strftime('%Y-%m') %}
+            {% set prev_m = this.attributes.get('month_key', cur_m) %}
+            {% set prev_c = (this.attributes.get('month_count', 0) | int(0)) if prev_m == cur_m else 0 %}
+            {% set is_eingriff = trigger.event.data.get('action', '') in ['throttle', 'pause'] %}
+            {{ prev_c + (1 if is_eingriff else 0) }}
+          max_peak_kw: >
+            {% set cur_m = now().strftime('%Y-%m') %}
+            {% set prev_m = this.attributes.get('month_key', cur_m) %}
+            {% set prev_max = (this.attributes.get('max_peak_kw', 0) | float(0)) if prev_m == cur_m else 0.0 %}
+            {% set gw = trigger.event.data.get('grid_kw', 0) | float(0) %}
+            {{ [prev_max, gw] | max | round(2) }}
+          last_event: "{{ now().strftime('%d.%m.%Y %H:%M:%S') }} – {{ trigger.event.data.get('detail', '') }}"
+          entries: >
+            {% set prev = this.attributes.get('entries', []) %}
+            {% if prev is not iterable or prev is string %}{% set prev = [] %}{% endif %}
+            {% set item = {
+              'ts': now().strftime('%d.%m. %H:%M'),
+              'action': trigger.event.data.get('action', ''),
+              'detail': trigger.event.data.get('detail', ''),
+              'grid_kw': trigger.event.data.get('grid_kw', 0) | float(0) | round(2),
+              'limit_kw': trigger.event.data.get('limit_kw', 0) | float(0) | round(1)
+            } %}
+            {{ ([item] + (prev | list))[:20] }}
 
 input_number:
   pumpe_1_dauer_log:
@@ -548,6 +1009,22 @@ input_number:
     mode: box
     unit_of_measurement: "kW"
     icon: mdi:shield-flash
+  goe_ks_saved_amp:
+    name: "go-e KS Gespeicherter Original-Ladestrom"
+    min: 6
+    max: 16
+    step: 1
+    mode: box
+    unit_of_measurement: "A"
+    icon: mdi:content-save
+  goe_gs_saved_amp:
+    name: "go-e GS Gespeicherter Original-Ladestrom"
+    min: 6
+    max: 16
+    step: 1
+    mode: box
+    unit_of_measurement: "A"
+    icon: mdi:content-save
   eeg_ks_batterie_ziel_soc:
     name: "EEG Batteriespeicher KS Ladeziel"
     min: 50
@@ -601,3 +1078,19 @@ input_boolean:
   eeg_ueberschuss_aktiv:
     name: "EEG-Überschuss-Kopplung aktiv (Hof → Klein Schoderleh)"
     icon: mdi:transmission-tower-import
+  goe_ks_spitzenlast_aktiv:
+    name: "go-e KS Spitzenlast-Eingriff aktiv"
+    icon: mdi:shield-alert
+  goe_gs_spitzenlast_aktiv:
+    name: "go-e GS Spitzenlast-Eingriff aktiv"
+    icon: mdi:shield-alert
+
+input_text:
+  goe_ks_saved_psm:
+    name: "go-e KS Gespeicherter Phasenmodus"
+    max: 4
+    icon: mdi:content-save-cog
+  goe_gs_saved_psm:
+    name: "go-e GS Gespeicherter Phasenmodus"
+    max: 4
+    icon: mdi:content-save-cog

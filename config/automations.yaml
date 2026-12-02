@@ -1764,8 +1764,7 @@
   mode: restart
 - id: '202611160003'
   alias: go-e GS Modus-Umschaltung
-  description: '[DEAKTIVIERT bis auf weiteres – kein Eingriff in GS go-e] Reagiert sofort auf Moduswechsel für go-e Gut Schoderleh (inkl. Hardware-Fallback lmo=4)'
-  initial_state: false
+  description: Reagiert sofort auf Moduswechsel für go-e Gut Schoderleh (inkl. Hardware-Fallback lmo=4)
   triggers:
   - trigger: state
     entity_id: input_select.goe_gs_lademodus
@@ -1942,6 +1941,13 @@
         prio_soc else 0)) | float(0) }}'
       eff_pv_w: '{{ [surplus, max_car_total_w] | min }}'
       is_charging: '{{ states(''select.goe_337853_frc'') == ''2'' }}'
+      grid_ok: '{{ states(''sensor.solarnet_ks_leistung_netzbezug'') not in [''unknown'', ''unavailable'', ''none''] }}'
+      peak_active: '{{ is_state(''input_boolean.goe_ks_spitzenlast_aktiv'', ''on'') }}'
+      saved_psm: '{{ states(''input_text.goe_ks_saved_psm'') if states(''input_text.goe_ks_saved_psm'') in [''0'', ''1'', ''2''] else ''2'' }}'
+      saved_amp: '{{ states(''input_number.goe_ks_saved_amp'') | int(16) }}'
+      cur_psm: '{{ states(''select.goe_337853_psm'') }}'
+      cur_amp: '{{ states(''number.goe_337853_amp'') | int(16) }}'
+      cur_frc: '{{ states(''select.goe_337853_frc'') }}'
   - choose:
     - conditions:
       - condition: template
@@ -1959,169 +1965,254 @@
             option: '1'
     - conditions:
       - condition: template
-        value_template: '{{ max_car_total_w < 1380 and (modus != ''Manuell (App / Frei)''
-          or (bezug > max_grid_w and car_w > 100)) }}'
+        value_template: '{{ (modus != ''Manuell (App / Frei)'' and max_car_total_w < 1380)
+          or (modus == ''Manuell (App / Frei)'' and grid_ok and max_car_total_w < 1380 and bezug > max_grid_w and car_w > 100) }}'
       sequence:
       - if:
         - condition: template
-          value_template: '{{ states(''select.goe_337853_frc'') != ''1'' }}'
+          value_template: '{{ modus == ''Manuell (App / Frei)'' and not peak_active }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.goe_ks_saved_psm
+          data:
+            value: '{{ cur_psm if cur_psm in [''0'', ''1'', ''2''] else ''2'' }}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.goe_ks_saved_amp
+          data:
+            value: '{{ [16, [6, cur_amp] | max] | min }}'
+        - action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.goe_ks_spitzenlast_aktiv
+      - if:
+        - condition: template
+          value_template: '{{ cur_frc != ''1'' }}'
         then:
         - action: select.select_option
           target:
             entity_id: select.goe_337853_frc
           data:
             option: '1'
+        - if:
+          - condition: template
+            value_template: '{{ modus == ''Manuell (App / Frei)'' }}'
+          then:
+          - event: goe_spitzenlast_log
+            event_data:
+              site: ks
+              action: pause
+              grid_kw: '{{ (bezug / 1000) | round(2) }}'
+              limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+              detail: 'Laden pausiert (Netz {{ (bezug / 1000) | round(1) }} kW > {{ (max_grid_w / 1000) | round(1) }} kW, Original: {{ cur_psm }}/{{ cur_amp }}A)'
+          - action: logbook.log
+            data:
+              name: go-e KS Spitzenlast-Schutz
+              message: 'Pausiert wegen Netzbezug {{ (bezug / 1000) | round(1) }} kW (Limit {{ (max_grid_w / 1000) | round(1) }} kW).'
+              entity_id: sensor.go_e_ks_spitzenlast_schutz_status
     - conditions:
       - condition: template
-        value_template: '{{ modus == ''Manuell (App / Frei)'' }}'
+        value_template: '{{ modus == ''Manuell (App / Frei)'' and grid_ok }}'
       sequence:
       - choose:
         - conditions:
           - condition: template
             value_template: '{{ bezug > max_grid_w and car_w > 100 }}'
           sequence:
-          - if:
-            - condition: template
-              value_template: '{{ max_car_total_w >= 4200 and states(''select.goe_337853_psm'')
-                != ''1'' }}'
-            then:
-            - variables:
-                target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_337853_amp
-                data:
-                  value: '{{ target_amp | int }}'
-            else:
-            - if:
-              - condition: template
-                value_template: '{{ states(''select.goe_337853_psm'') != ''1'' }}'
-              then:
-              - action: select.select_option
-                target:
-                  entity_id: select.goe_337853_psm
-                data:
-                  option: '1'
-            - variables:
-                target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_337853_amp
-                data:
-                  value: '{{ target_amp | int }}'
-        - conditions:
-          - condition: template
-            value_template: '{{ states(''select.goe_337853_frc'') == ''1'' and max_car_total_w >= 1800 }}'
-          sequence:
-          - if:
-            - condition: template
-              value_template: '{{ max_car_total_w >= 4800 }}'
-            then:
-            - if:
-              - condition: template
-                value_template: '{{ states(''select.goe_337853_psm'') != ''0'' }}'
-              then:
-              - action: select.select_option
-                target:
-                  entity_id: select.goe_337853_psm
-                data:
-                  option: '0'
-            - variables:
-                target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_337853_amp
-                data:
-                  value: '{{ target_amp | int }}'
-            else:
-            - if:
-              - condition: template
-                value_template: '{{ states(''select.goe_337853_psm'') != ''1'' }}'
-              then:
-              - action: select.select_option
-                target:
-                  entity_id: select.goe_337853_psm
-                data:
-                  option: '1'
-            - variables:
-                target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_337853_amp
-                data:
-                  value: '{{ target_amp | int }}'
-          - action: select.select_option
-            target:
-              entity_id: select.goe_337853_frc
-            data:
-              option: '0'
-        - conditions:
-          - condition: template
-            value_template: '{{ states(''select.goe_337853_psm'') == ''1'' and max_car_total_w >= 4800 }}'
-          sequence:
-          - action: select.select_option
-            target:
-              entity_id: select.goe_337853_psm
-            data:
-              option: '0'
           - variables:
-              target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
+              target_psm: '{{ cur_psm if (max_car_total_w >= 4200 and cur_psm != ''1'') else ''1'' }}'
+              target_amp: '{{ [16, [6, (max_car_total_w / (690 if target_psm != ''1'' else 230)) | int] | max] | min }}'
+              need_save: '{{ not peak_active }}'
+              changed: '{{ target_psm != cur_psm or (target_amp | int) != cur_amp }}'
           - if:
             - condition: template
-              value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
+              value_template: '{{ need_save }}'
+            then:
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.goe_ks_saved_psm
+              data:
+                value: '{{ cur_psm if cur_psm in [''0'', ''1'', ''2''] else ''2'' }}'
+            - action: input_number.set_value
+              target:
+                entity_id: input_number.goe_ks_saved_amp
+              data:
+                value: '{{ [16, [6, cur_amp] | max] | min }}'
+            - action: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.goe_ks_spitzenlast_aktiv
+          - if:
+            - condition: template
+              value_template: '{{ target_psm != cur_psm }}'
+            then:
+            - action: select.select_option
+              target:
+                entity_id: select.goe_337853_psm
+              data:
+                option: '{{ target_psm }}'
+          - if:
+            - condition: template
+              value_template: '{{ (target_amp | int) != cur_amp }}'
             then:
             - action: number.set_value
               target:
                 entity_id: number.goe_337853_amp
               data:
                 value: '{{ target_amp | int }}'
-        - conditions:
-          - condition: template
-            value_template: '{{ (states(''number.goe_337853_amp'') | int(16)) < 16 }}'
-          sequence:
           - if:
             - condition: template
-              value_template: '{{ states(''select.goe_337853_psm'') == ''1'' }}'
+              value_template: '{{ need_save or changed }}'
             then:
-            - variables:
-                target_amp: '{{ [16, [6, ((max_car_total_w - 300) / 230) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (target_amp | int) > (states(''number.goe_337853_amp'') | int(16)) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_337853_amp
-                data:
-                  value: '{{ target_amp | int }}'
-            else:
-            - variables:
-                target_amp: '{{ [16, [6, ((max_car_total_w - 300) / 690) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (target_amp | int) > (states(''number.goe_337853_amp'') | int(16)) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_337853_amp
-                data:
-                  value: '{{ target_amp | int }}'
+            - event: goe_spitzenlast_log
+              event_data:
+                site: ks
+                action: throttle
+                grid_kw: '{{ (bezug / 1000) | round(2) }}'
+                limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+                detail: '{{ ''1p'' if cur_psm == ''1'' else ''3p'' }}/{{ cur_amp }}A → {{ ''1p'' if target_psm == ''1'' else ''3p'' }}/{{ target_amp }}A (Netz {{ (bezug / 1000) | round(1) }} > {{ (max_grid_w / 1000) | round(1) }} kW)'
+            - action: logbook.log
+              data:
+                name: go-e KS Spitzenlast-Schutz
+                message: 'Gedrosselt auf {{ ''1p'' if target_psm == ''1'' else ''3p'' }} {{ target_amp }} A (Netz {{ (bezug / 1000) | round(1) }} kW > {{ (max_grid_w / 1000) | round(1) }} kW).'
+                entity_id: sensor.go_e_ks_spitzenlast_schutz_status
+        - conditions:
+          - condition: template
+            value_template: '{{ peak_active and cur_frc == ''1'' and max_car_total_w >= 1800 }}'
+          sequence:
+          - variables:
+              full_need_w: '{{ (saved_amp * 230 + 300) if saved_psm == ''1'' else ([4800, saved_amp * 690 + 300] | max) }}'
+              can_full: '{{ max_car_total_w >= full_need_w }}'
+              res_psm: '{{ saved_psm if can_full else (''0'' if (saved_psm != ''1'' and max_car_total_w >= 4800) else ''1'') }}'
+              res_amp: '{{ saved_amp if can_full else [saved_amp, [6, ((max_car_total_w - 300) / (690 if res_psm != ''1'' else 230)) | int] | max] | min }}'
+          - if:
+            - condition: template
+              value_template: '{{ res_psm != cur_psm }}'
+            then:
+            - action: select.select_option
+              target:
+                entity_id: select.goe_337853_psm
+              data:
+                option: '{{ res_psm }}'
+          - if:
+            - condition: template
+              value_template: '{{ (res_amp | int) != cur_amp }}'
+            then:
+            - action: number.set_value
+              target:
+                entity_id: number.goe_337853_amp
+              data:
+                value: '{{ res_amp | int }}'
+          - action: select.select_option
+            target:
+              entity_id: select.goe_337853_frc
+            data:
+              option: '0'
+          - if:
+            - condition: template
+              value_template: '{{ can_full }}'
+            then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.goe_ks_spitzenlast_aktiv
+            - event: goe_spitzenlast_log
+              event_data:
+                site: ks
+                action: restore
+                grid_kw: '{{ (bezug / 1000) | round(2) }}'
+                limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+                detail: 'Fortgesetzt & wiederhergestellt auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }}/{{ saved_amp }}A'
+            - action: logbook.log
+              data:
+                name: go-e KS Spitzenlast-Schutz
+                message: 'Wiederhergestellt auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }} {{ saved_amp }} A.'
+                entity_id: sensor.go_e_ks_spitzenlast_schutz_status
+        - conditions:
+          - condition: template
+            value_template: '{{ peak_active and cur_psm == ''1'' and saved_psm != ''1'' and max_car_total_w >= 4800 }}'
+          sequence:
+          - variables:
+              target_amp: '{{ [saved_amp, [6, ((max_car_total_w - 300) / 690) | int] | max] | min }}'
+          - action: select.select_option
+            target:
+              entity_id: select.goe_337853_psm
+            data:
+              option: '{{ saved_psm }}'
+          - if:
+            - condition: template
+              value_template: '{{ (target_amp | int) != cur_amp }}'
+            then:
+            - action: number.set_value
+              target:
+                entity_id: number.goe_337853_amp
+              data:
+                value: '{{ target_amp | int }}'
+          - if:
+            - condition: template
+              value_template: '{{ (target_amp | int) >= saved_amp }}'
+            then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.goe_ks_spitzenlast_aktiv
+            - event: goe_spitzenlast_log
+              event_data:
+                site: ks
+                action: restore
+                grid_kw: '{{ (bezug / 1000) | round(2) }}'
+                limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+                detail: 'Vollständig wiederhergestellt auf 3p/{{ saved_amp }}A'
+            - action: logbook.log
+              data:
+                name: go-e KS Spitzenlast-Schutz
+                message: 'Phasen & Strom vollständig wiederhergestellt (3p {{ saved_amp }} A).'
+                entity_id: sensor.go_e_ks_spitzenlast_schutz_status
+        - conditions:
+          - condition: template
+            value_template: '{{ peak_active and cur_amp < saved_amp }}'
+          sequence:
+          - variables:
+              target_amp: '{{ [saved_amp, [6, ((max_car_total_w - 300) / (230 if cur_psm == ''1'' else 690)) | int] | max] | min }}'
+          - if:
+            - condition: template
+              value_template: '{{ (target_amp | int) > cur_amp }}'
+            then:
+            - action: number.set_value
+              target:
+                entity_id: number.goe_337853_amp
+              data:
+                value: '{{ target_amp | int }}'
+          - if:
+            - condition: template
+              value_template: '{{ cur_psm == saved_psm and (target_amp | int) >= saved_amp }}'
+            then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.goe_ks_spitzenlast_aktiv
+            - event: goe_spitzenlast_log
+              event_data:
+                site: ks
+                action: restore
+                grid_kw: '{{ (bezug / 1000) | round(2) }}'
+                limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+                detail: 'Wiederhergestellt auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }}/{{ saved_amp }}A'
+            - action: logbook.log
+              data:
+                name: go-e KS Spitzenlast-Schutz
+                message: 'Ladestrom wiederhergestellt auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }} {{ saved_amp }} A.'
+                entity_id: sensor.go_e_ks_spitzenlast_schutz_status
+        - conditions:
+          - condition: template
+            value_template: '{{ peak_active and cur_frc != ''1'' and cur_psm == saved_psm and cur_amp >= saved_amp and bezug <= max_grid_w }}'
+          sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.goe_ks_spitzenlast_aktiv
+          - event: goe_spitzenlast_log
+            event_data:
+              site: ks
+              action: restore
+              grid_kw: '{{ (bezug / 1000) | round(2) }}'
+              limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+              detail: 'Spitzenlastschutz beendet ({{ ''1p'' if saved_psm == ''1'' else ''3p'' }}/{{ cur_amp }}A)'
     - conditions:
       - condition: template
         value_template: '{{ modus == ''Sofort (Max)'' or (modus == ''Smart (Auto-Prio)''
@@ -2262,8 +2353,7 @@
   max: 3
 - id: '202611160004'
   alias: go-e GS PV-Überschuss & Smart Regelung
-  description: '[DEAKTIVIERT bis auf weiteres – kein Eingriff in GS go-e] Dynamische 1p/3p PV-Überschuss-, Smart- und Spitzenlast-Regelung für go-e Gut Schoderleh'
-  initial_state: false
+  description: Dynamische 1p/3p PV-Überschuss-, Smart- und Spitzenlast-Regelung für go-e Gut Schoderleh
   triggers:
   - trigger: time_pattern
     seconds: /30
@@ -2307,6 +2397,13 @@
         0)) | float(0) }}'
       eff_pv_w: '{{ [surplus, max_car_total_w] | min }}'
       is_charging: '{{ states(''select.goe_081320_frc'') == ''2'' }}'
+      grid_ok: '{{ states(''sensor.solarnet_gs_leistung_netzbezug'') not in [''unknown'', ''unavailable'', ''none''] }}'
+      peak_active: '{{ is_state(''input_boolean.goe_gs_spitzenlast_aktiv'', ''on'') }}'
+      saved_psm: '{{ states(''input_text.goe_gs_saved_psm'') if states(''input_text.goe_gs_saved_psm'') in [''0'', ''1'', ''2''] else ''2'' }}'
+      saved_amp: '{{ states(''input_number.goe_gs_saved_amp'') | int(16) }}'
+      cur_psm: '{{ states(''select.goe_081320_psm'') }}'
+      cur_amp: '{{ states(''number.goe_081320_amp'') | int(16) }}'
+      cur_frc: '{{ states(''select.goe_081320_frc'') }}'
   - choose:
     - conditions:
       - condition: template
@@ -2324,169 +2421,254 @@
             option: '1'
     - conditions:
       - condition: template
-        value_template: '{{ max_car_total_w < 1380 and (modus != ''Manuell (App / Frei)''
-          or (bezug > max_grid_w and car_w > 100)) }}'
+        value_template: '{{ (modus != ''Manuell (App / Frei)'' and max_car_total_w < 1380)
+          or (modus == ''Manuell (App / Frei)'' and grid_ok and max_car_total_w < 1380 and bezug > max_grid_w and car_w > 100) }}'
       sequence:
       - if:
         - condition: template
-          value_template: '{{ states(''select.goe_081320_frc'') != ''1'' }}'
+          value_template: '{{ modus == ''Manuell (App / Frei)'' and not peak_active }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.goe_gs_saved_psm
+          data:
+            value: '{{ cur_psm if cur_psm in [''0'', ''1'', ''2''] else ''2'' }}'
+        - action: input_number.set_value
+          target:
+            entity_id: input_number.goe_gs_saved_amp
+          data:
+            value: '{{ [16, [6, cur_amp] | max] | min }}'
+        - action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.goe_gs_spitzenlast_aktiv
+      - if:
+        - condition: template
+          value_template: '{{ cur_frc != ''1'' }}'
         then:
         - action: select.select_option
           target:
             entity_id: select.goe_081320_frc
           data:
             option: '1'
+        - if:
+          - condition: template
+            value_template: '{{ modus == ''Manuell (App / Frei)'' }}'
+          then:
+          - event: goe_spitzenlast_log
+            event_data:
+              site: gs
+              action: pause
+              grid_kw: '{{ (bezug / 1000) | round(2) }}'
+              limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+              detail: 'Laden pausiert (Netz {{ (bezug / 1000) | round(1) }} kW > {{ (max_grid_w / 1000) | round(1) }} kW, Original: {{ cur_psm }}/{{ cur_amp }}A)'
+          - action: logbook.log
+            data:
+              name: go-e GS Spitzenlast-Schutz
+              message: 'Pausiert wegen Netzbezug {{ (bezug / 1000) | round(1) }} kW (Limit {{ (max_grid_w / 1000) | round(1) }} kW).'
+              entity_id: sensor.go_e_gs_spitzenlast_schutz_status
     - conditions:
       - condition: template
-        value_template: '{{ modus == ''Manuell (App / Frei)'' }}'
+        value_template: '{{ modus == ''Manuell (App / Frei)'' and grid_ok }}'
       sequence:
       - choose:
         - conditions:
           - condition: template
             value_template: '{{ bezug > max_grid_w and car_w > 100 }}'
           sequence:
-          - if:
-            - condition: template
-              value_template: '{{ max_car_total_w >= 4200 and states(''select.goe_081320_psm'')
-                != ''1'' }}'
-            then:
-            - variables:
-                target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_081320_amp
-                data:
-                  value: '{{ target_amp | int }}'
-            else:
-            - if:
-              - condition: template
-                value_template: '{{ states(''select.goe_081320_psm'') != ''1'' }}'
-              then:
-              - action: select.select_option
-                target:
-                  entity_id: select.goe_081320_psm
-                data:
-                  option: '1'
-            - variables:
-                target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_081320_amp
-                data:
-                  value: '{{ target_amp | int }}'
-        - conditions:
-          - condition: template
-            value_template: '{{ states(''select.goe_081320_frc'') == ''1'' and max_car_total_w >= 1800 }}'
-          sequence:
-          - if:
-            - condition: template
-              value_template: '{{ max_car_total_w >= 4800 }}'
-            then:
-            - if:
-              - condition: template
-                value_template: '{{ states(''select.goe_081320_psm'') != ''0'' }}'
-              then:
-              - action: select.select_option
-                target:
-                  entity_id: select.goe_081320_psm
-                data:
-                  option: '0'
-            - variables:
-                target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_081320_amp
-                data:
-                  value: '{{ target_amp | int }}'
-            else:
-            - if:
-              - condition: template
-                value_template: '{{ states(''select.goe_081320_psm'') != ''1'' }}'
-              then:
-              - action: select.select_option
-                target:
-                  entity_id: select.goe_081320_psm
-                data:
-                  option: '1'
-            - variables:
-                target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_081320_amp
-                data:
-                  value: '{{ target_amp | int }}'
-          - action: select.select_option
-            target:
-              entity_id: select.goe_081320_frc
-            data:
-              option: '0'
-        - conditions:
-          - condition: template
-            value_template: '{{ states(''select.goe_081320_psm'') == ''1'' and max_car_total_w >= 4800 }}'
-          sequence:
-          - action: select.select_option
-            target:
-              entity_id: select.goe_081320_psm
-            data:
-              option: '0'
           - variables:
-              target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
+              target_psm: '{{ cur_psm if (max_car_total_w >= 4200 and cur_psm != ''1'') else ''1'' }}'
+              target_amp: '{{ [16, [6, (max_car_total_w / (690 if target_psm != ''1'' else 230)) | int] | max] | min }}'
+              need_save: '{{ not peak_active }}'
+              changed: '{{ target_psm != cur_psm or (target_amp | int) != cur_amp }}'
           - if:
             - condition: template
-              value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
+              value_template: '{{ need_save }}'
+            then:
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.goe_gs_saved_psm
+              data:
+                value: '{{ cur_psm if cur_psm in [''0'', ''1'', ''2''] else ''2'' }}'
+            - action: input_number.set_value
+              target:
+                entity_id: input_number.goe_gs_saved_amp
+              data:
+                value: '{{ [16, [6, cur_amp] | max] | min }}'
+            - action: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.goe_gs_spitzenlast_aktiv
+          - if:
+            - condition: template
+              value_template: '{{ target_psm != cur_psm }}'
+            then:
+            - action: select.select_option
+              target:
+                entity_id: select.goe_081320_psm
+              data:
+                option: '{{ target_psm }}'
+          - if:
+            - condition: template
+              value_template: '{{ (target_amp | int) != cur_amp }}'
             then:
             - action: number.set_value
               target:
                 entity_id: number.goe_081320_amp
               data:
                 value: '{{ target_amp | int }}'
-        - conditions:
-          - condition: template
-            value_template: '{{ (states(''number.goe_081320_amp'') | int(16)) < 16 }}'
-          sequence:
           - if:
             - condition: template
-              value_template: '{{ states(''select.goe_081320_psm'') == ''1'' }}'
+              value_template: '{{ need_save or changed }}'
             then:
-            - variables:
-                target_amp: '{{ [16, [6, ((max_car_total_w - 300) / 230) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (target_amp | int) > (states(''number.goe_081320_amp'') | int(16)) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_081320_amp
-                data:
-                  value: '{{ target_amp | int }}'
-            else:
-            - variables:
-                target_amp: '{{ [16, [6, ((max_car_total_w - 300) / 690) | int] | max] | min }}'
-            - if:
-              - condition: template
-                value_template: '{{ (target_amp | int) > (states(''number.goe_081320_amp'') | int(16)) }}'
-              then:
-              - action: number.set_value
-                target:
-                  entity_id: number.goe_081320_amp
-                data:
-                  value: '{{ target_amp | int }}'
+            - event: goe_spitzenlast_log
+              event_data:
+                site: gs
+                action: throttle
+                grid_kw: '{{ (bezug / 1000) | round(2) }}'
+                limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+                detail: '{{ ''1p'' if cur_psm == ''1'' else ''3p'' }}/{{ cur_amp }}A → {{ ''1p'' if target_psm == ''1'' else ''3p'' }}/{{ target_amp }}A (Netz {{ (bezug / 1000) | round(1) }} > {{ (max_grid_w / 1000) | round(1) }} kW)'
+            - action: logbook.log
+              data:
+                name: go-e GS Spitzenlast-Schutz
+                message: 'Gedrosselt auf {{ ''1p'' if target_psm == ''1'' else ''3p'' }} {{ target_amp }} A (Netz {{ (bezug / 1000) | round(1) }} kW > {{ (max_grid_w / 1000) | round(1) }} kW).'
+                entity_id: sensor.go_e_gs_spitzenlast_schutz_status
+        - conditions:
+          - condition: template
+            value_template: '{{ peak_active and cur_frc == ''1'' and max_car_total_w >= 1800 }}'
+          sequence:
+          - variables:
+              full_need_w: '{{ (saved_amp * 230 + 300) if saved_psm == ''1'' else ([4800, saved_amp * 690 + 300] | max) }}'
+              can_full: '{{ max_car_total_w >= full_need_w }}'
+              res_psm: '{{ saved_psm if can_full else (''0'' if (saved_psm != ''1'' and max_car_total_w >= 4800) else ''1'') }}'
+              res_amp: '{{ saved_amp if can_full else [saved_amp, [6, ((max_car_total_w - 300) / (690 if res_psm != ''1'' else 230)) | int] | max] | min }}'
+          - if:
+            - condition: template
+              value_template: '{{ res_psm != cur_psm }}'
+            then:
+            - action: select.select_option
+              target:
+                entity_id: select.goe_081320_psm
+              data:
+                option: '{{ res_psm }}'
+          - if:
+            - condition: template
+              value_template: '{{ (res_amp | int) != cur_amp }}'
+            then:
+            - action: number.set_value
+              target:
+                entity_id: number.goe_081320_amp
+              data:
+                value: '{{ res_amp | int }}'
+          - action: select.select_option
+            target:
+              entity_id: select.goe_081320_frc
+            data:
+              option: '0'
+          - if:
+            - condition: template
+              value_template: '{{ can_full }}'
+            then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.goe_gs_spitzenlast_aktiv
+            - event: goe_spitzenlast_log
+              event_data:
+                site: gs
+                action: restore
+                grid_kw: '{{ (bezug / 1000) | round(2) }}'
+                limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+                detail: 'Fortgesetzt & wiederhergestellt auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }}/{{ saved_amp }}A'
+            - action: logbook.log
+              data:
+                name: go-e GS Spitzenlast-Schutz
+                message: 'Wiederhergestellt auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }} {{ saved_amp }} A.'
+                entity_id: sensor.go_e_gs_spitzenlast_schutz_status
+        - conditions:
+          - condition: template
+            value_template: '{{ peak_active and cur_psm == ''1'' and saved_psm != ''1'' and max_car_total_w >= 4800 }}'
+          sequence:
+          - variables:
+              target_amp: '{{ [saved_amp, [6, ((max_car_total_w - 300) / 690) | int] | max] | min }}'
+          - action: select.select_option
+            target:
+              entity_id: select.goe_081320_psm
+            data:
+              option: '{{ saved_psm }}'
+          - if:
+            - condition: template
+              value_template: '{{ (target_amp | int) != cur_amp }}'
+            then:
+            - action: number.set_value
+              target:
+                entity_id: number.goe_081320_amp
+              data:
+                value: '{{ target_amp | int }}'
+          - if:
+            - condition: template
+              value_template: '{{ (target_amp | int) >= saved_amp }}'
+            then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.goe_gs_spitzenlast_aktiv
+            - event: goe_spitzenlast_log
+              event_data:
+                site: gs
+                action: restore
+                grid_kw: '{{ (bezug / 1000) | round(2) }}'
+                limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+                detail: 'Vollständig wiederhergestellt auf 3p/{{ saved_amp }}A'
+            - action: logbook.log
+              data:
+                name: go-e GS Spitzenlast-Schutz
+                message: 'Phasen & Strom vollständig wiederhergestellt (3p {{ saved_amp }} A).'
+                entity_id: sensor.go_e_gs_spitzenlast_schutz_status
+        - conditions:
+          - condition: template
+            value_template: '{{ peak_active and cur_amp < saved_amp }}'
+          sequence:
+          - variables:
+              target_amp: '{{ [saved_amp, [6, ((max_car_total_w - 300) / (230 if cur_psm == ''1'' else 690)) | int] | max] | min }}'
+          - if:
+            - condition: template
+              value_template: '{{ (target_amp | int) > cur_amp }}'
+            then:
+            - action: number.set_value
+              target:
+                entity_id: number.goe_081320_amp
+              data:
+                value: '{{ target_amp | int }}'
+          - if:
+            - condition: template
+              value_template: '{{ cur_psm == saved_psm and (target_amp | int) >= saved_amp }}'
+            then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.goe_gs_spitzenlast_aktiv
+            - event: goe_spitzenlast_log
+              event_data:
+                site: gs
+                action: restore
+                grid_kw: '{{ (bezug / 1000) | round(2) }}'
+                limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+                detail: 'Wiederhergestellt auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }}/{{ saved_amp }}A'
+            - action: logbook.log
+              data:
+                name: go-e GS Spitzenlast-Schutz
+                message: 'Ladestrom wiederhergestellt auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }} {{ saved_amp }} A.'
+                entity_id: sensor.go_e_gs_spitzenlast_schutz_status
+        - conditions:
+          - condition: template
+            value_template: '{{ peak_active and cur_frc != ''1'' and cur_psm == saved_psm and cur_amp >= saved_amp and bezug <= max_grid_w }}'
+          sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.goe_gs_spitzenlast_aktiv
+          - event: goe_spitzenlast_log
+            event_data:
+              site: gs
+              action: restore
+              grid_kw: '{{ (bezug / 1000) | round(2) }}'
+              limit_kw: '{{ (max_grid_w / 1000) | round(1) }}'
+              detail: 'Spitzenlastschutz beendet ({{ ''1p'' if saved_psm == ''1'' else ''3p'' }}/{{ cur_amp }}A)'
     - conditions:
       - condition: template
         value_template: '{{ modus == ''Sofort (Max)'' or (modus == ''Smart (Auto-Prio)''
@@ -3345,3 +3527,133 @@
     target:
       entity_id: switch.shellyplugsg3_d885ac1fdc34
   mode: single
+- id: '202612020001'
+  alias: go-e Spitzenlastschutz Fail-Safe Rückstellung (KS & GS)
+  description: Stellt Original-Phasenmodus (psm), Ladestrom (amp) und Force-Status (frc=0) automatisch wieder her, wenn während eines Spitzenlast-Eingriffs abgesteckt wird, der Fronius-Sensor 2 Min. offline geht oder HA neu startet.
+  mode: queued
+  max: 5
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.goe_337853_car_0
+    to: 'off'
+    id: ks_unplug
+  - trigger: state
+    entity_id: sensor.solarnet_ks_leistung_netzbezug
+    to:
+    - unavailable
+    - unknown
+    for:
+      minutes: 2
+    id: ks_offline
+  - trigger: state
+    entity_id: binary_sensor.goe_081320_car_0
+    to: 'off'
+    id: gs_unplug
+  - trigger: state
+    entity_id: sensor.solarnet_gs_leistung_netzbezug
+    to:
+    - unavailable
+    - unknown
+    for:
+      minutes: 2
+    id: gs_offline
+  - trigger: homeassistant
+    event: start
+    id: ha_start
+  actions:
+  - if:
+    - condition: trigger
+      id: ha_start
+    then:
+    - delay:
+        seconds: 15
+  - if:
+    - condition: template
+      value_template: '{{ trigger.id in [''ks_unplug'', ''ks_offline'', ''ha_start''] and is_state(''input_boolean.goe_ks_spitzenlast_aktiv'', ''on'') }}'
+    then:
+    - variables:
+        saved_psm: '{{ states(''input_text.goe_ks_saved_psm'') if states(''input_text.goe_ks_saved_psm'') in [''0'', ''1'', ''2''] else ''2'' }}'
+        saved_amp: '{{ states(''input_number.goe_ks_saved_amp'') | int(16) }}'
+        reason_txt: '{{ ''Abstecken'' if trigger.id == ''ks_unplug'' else (''Fronius offline (>2 Min.)'' if trigger.id == ''ks_offline'' else ''HA-Neustart'') }}'
+    - action: select.select_option
+      continue_on_error: true
+      target:
+        entity_id: select.goe_337853_psm
+      data:
+        option: '{{ saved_psm }}'
+    - action: number.set_value
+      continue_on_error: true
+      target:
+        entity_id: number.goe_337853_amp
+      data:
+        value: '{{ [16, [6, saved_amp] | max] | min }}'
+    - if:
+      - condition: template
+        value_template: '{{ states(''select.goe_337853_frc'') == ''1'' }}'
+      then:
+      - action: select.select_option
+        continue_on_error: true
+        target:
+          entity_id: select.goe_337853_frc
+        data:
+          option: '0'
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.goe_ks_spitzenlast_aktiv
+    - event: goe_spitzenlast_log
+      event_data:
+        site: ks
+        action: failsafe
+        grid_kw: 0
+        limit_kw: '{{ states(''input_number.goe_ks_max_netzbezug_kw'') | float(11) | round(1) }}'
+        detail: 'Fail-Safe Rückstellung ({{ reason_txt }}) → {{ ''1p'' if saved_psm == ''1'' else ''3p'' }}/{{ saved_amp }}A'
+    - action: logbook.log
+      data:
+        name: go-e KS Spitzenlast-Schutz
+        message: 'Fail-Safe Rückstellung ({{ reason_txt }}) auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }} {{ saved_amp }} A.'
+        entity_id: sensor.go_e_ks_spitzenlast_schutz_status
+  - if:
+    - condition: template
+      value_template: '{{ trigger.id in [''gs_unplug'', ''gs_offline'', ''ha_start''] and is_state(''input_boolean.goe_gs_spitzenlast_aktiv'', ''on'') }}'
+    then:
+    - variables:
+        saved_psm: '{{ states(''input_text.goe_gs_saved_psm'') if states(''input_text.goe_gs_saved_psm'') in [''0'', ''1'', ''2''] else ''2'' }}'
+        saved_amp: '{{ states(''input_number.goe_gs_saved_amp'') | int(16) }}'
+        reason_txt: '{{ ''Abstecken'' if trigger.id == ''gs_unplug'' else (''Fronius offline (>2 Min.)'' if trigger.id == ''gs_offline'' else ''HA-Neustart'') }}'
+    - action: select.select_option
+      continue_on_error: true
+      target:
+        entity_id: select.goe_081320_psm
+      data:
+        option: '{{ saved_psm }}'
+    - action: number.set_value
+      continue_on_error: true
+      target:
+        entity_id: number.goe_081320_amp
+      data:
+        value: '{{ [16, [6, saved_amp] | max] | min }}'
+    - if:
+      - condition: template
+        value_template: '{{ states(''select.goe_081320_frc'') == ''1'' }}'
+      then:
+      - action: select.select_option
+        continue_on_error: true
+        target:
+          entity_id: select.goe_081320_frc
+        data:
+          option: '0'
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.goe_gs_spitzenlast_aktiv
+    - event: goe_spitzenlast_log
+      event_data:
+        site: gs
+        action: failsafe
+        grid_kw: 0
+        limit_kw: '{{ states(''input_number.goe_gs_max_netzbezug_kw'') | float(15) | round(1) }}'
+        detail: 'Fail-Safe Rückstellung ({{ reason_txt }}) → {{ ''1p'' if saved_psm == ''1'' else ''3p'' }}/{{ saved_amp }}A'
+    - action: logbook.log
+      data:
+        name: go-e GS Spitzenlast-Schutz
+        message: 'Fail-Safe Rückstellung ({{ reason_txt }}) auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }} {{ saved_amp }} A.'
+        entity_id: sensor.go_e_gs_spitzenlast_schutz_status
