@@ -1975,15 +1975,111 @@
       - condition: template
         value_template: '{{ modus == ''Manuell (App / Frei)'' }}'
       sequence:
-      - if:
-        - condition: template
-          value_template: '{{ bezug > max_grid_w and car_w > 100 }}'
-        then:
-        - if:
+      - choose:
+        - conditions:
           - condition: template
-            value_template: '{{ max_car_total_w >= 4200 and states(''select.goe_337853_psm'')
-              != ''1'' }}'
-          then:
+            value_template: '{{ bezug > max_grid_w and car_w > 100 }}'
+          sequence:
+          - if:
+            - condition: template
+              value_template: '{{ max_car_total_w >= 4200 and states(''select.goe_337853_psm'')
+                != ''1'' }}'
+            then:
+            - variables:
+                target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_337853_amp
+                data:
+                  value: '{{ target_amp | int }}'
+            else:
+            - if:
+              - condition: template
+                value_template: '{{ states(''select.goe_337853_psm'') != ''1'' }}'
+              then:
+              - action: select.select_option
+                target:
+                  entity_id: select.goe_337853_psm
+                data:
+                  option: '1'
+            - variables:
+                target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_337853_amp
+                data:
+                  value: '{{ target_amp | int }}'
+        - conditions:
+          - condition: template
+            value_template: '{{ states(''select.goe_337853_frc'') == ''1'' and max_car_total_w >= 1800 }}'
+          sequence:
+          - if:
+            - condition: template
+              value_template: '{{ max_car_total_w >= 4800 }}'
+            then:
+            - if:
+              - condition: template
+                value_template: '{{ states(''select.goe_337853_psm'') != ''0'' }}'
+              then:
+              - action: select.select_option
+                target:
+                  entity_id: select.goe_337853_psm
+                data:
+                  option: '0'
+            - variables:
+                target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_337853_amp
+                data:
+                  value: '{{ target_amp | int }}'
+            else:
+            - if:
+              - condition: template
+                value_template: '{{ states(''select.goe_337853_psm'') != ''1'' }}'
+              then:
+              - action: select.select_option
+                target:
+                  entity_id: select.goe_337853_psm
+                data:
+                  option: '1'
+            - variables:
+                target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_337853_amp
+                data:
+                  value: '{{ target_amp | int }}'
+          - action: select.select_option
+            target:
+              entity_id: select.goe_337853_frc
+            data:
+              option: '0'
+        - conditions:
+          - condition: template
+            value_template: '{{ states(''select.goe_337853_psm'') == ''1'' and max_car_total_w >= 4800 }}'
+          sequence:
+          - action: select.select_option
+            target:
+              entity_id: select.goe_337853_psm
+            data:
+              option: '0'
           - variables:
               target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
           - if:
@@ -1995,27 +2091,37 @@
                 entity_id: number.goe_337853_amp
               data:
                 value: '{{ target_amp | int }}'
-          else:
+        - conditions:
+          - condition: template
+            value_template: '{{ (states(''number.goe_337853_amp'') | int(16)) < 16 }}'
+          sequence:
           - if:
             - condition: template
-              value_template: '{{ states(''select.goe_337853_psm'') != ''1'' }}'
+              value_template: '{{ states(''select.goe_337853_psm'') == ''1'' }}'
             then:
-            - action: select.select_option
-              target:
-                entity_id: select.goe_337853_psm
-              data:
-                option: '1'
-          - variables:
-              target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
-          - if:
-            - condition: template
-              value_template: '{{ (states(''number.goe_337853_amp'') | int(-1)) != (target_amp | int) }}'
-            then:
-            - action: number.set_value
-              target:
-                entity_id: number.goe_337853_amp
-              data:
-                value: '{{ target_amp | int }}'
+            - variables:
+                target_amp: '{{ [16, [6, ((max_car_total_w - 300) / 230) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (target_amp | int) > (states(''number.goe_337853_amp'') | int(16)) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_337853_amp
+                data:
+                  value: '{{ target_amp | int }}'
+            else:
+            - variables:
+                target_amp: '{{ [16, [6, ((max_car_total_w - 300) / 690) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (target_amp | int) > (states(''number.goe_337853_amp'') | int(16)) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_337853_amp
+                data:
+                  value: '{{ target_amp | int }}'
     - conditions:
       - condition: template
         value_template: '{{ modus == ''Sofort (Max)'' or (modus == ''Smart (Auto-Prio)''
@@ -2174,7 +2280,7 @@
     state: 'on'
   - condition: template
     value_template: '{{ states(''input_select.goe_gs_lademodus'') in [''Smart (Auto-Prio)'',
-      ''PV-Überschuss'', ''Sofort (Max)''] }}'
+      ''PV-Überschuss'', ''Sofort (Max)'', ''Manuell (App / Frei)''] }}'
   actions:
   - variables:
       modus: '{{ states(''input_select.goe_gs_lademodus'') }}'
@@ -2234,15 +2340,111 @@
       - condition: template
         value_template: '{{ modus == ''Manuell (App / Frei)'' }}'
       sequence:
-      - if:
-        - condition: template
-          value_template: '{{ bezug > max_grid_w and car_w > 100 }}'
-        then:
-        - if:
+      - choose:
+        - conditions:
           - condition: template
-            value_template: '{{ max_car_total_w >= 4200 and states(''select.goe_081320_psm'')
-              != ''1'' }}'
-          then:
+            value_template: '{{ bezug > max_grid_w and car_w > 100 }}'
+          sequence:
+          - if:
+            - condition: template
+              value_template: '{{ max_car_total_w >= 4200 and states(''select.goe_081320_psm'')
+                != ''1'' }}'
+            then:
+            - variables:
+                target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_081320_amp
+                data:
+                  value: '{{ target_amp | int }}'
+            else:
+            - if:
+              - condition: template
+                value_template: '{{ states(''select.goe_081320_psm'') != ''1'' }}'
+              then:
+              - action: select.select_option
+                target:
+                  entity_id: select.goe_081320_psm
+                data:
+                  option: '1'
+            - variables:
+                target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_081320_amp
+                data:
+                  value: '{{ target_amp | int }}'
+        - conditions:
+          - condition: template
+            value_template: '{{ states(''select.goe_081320_frc'') == ''1'' and max_car_total_w >= 1800 }}'
+          sequence:
+          - if:
+            - condition: template
+              value_template: '{{ max_car_total_w >= 4800 }}'
+            then:
+            - if:
+              - condition: template
+                value_template: '{{ states(''select.goe_081320_psm'') != ''0'' }}'
+              then:
+              - action: select.select_option
+                target:
+                  entity_id: select.goe_081320_psm
+                data:
+                  option: '0'
+            - variables:
+                target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_081320_amp
+                data:
+                  value: '{{ target_amp | int }}'
+            else:
+            - if:
+              - condition: template
+                value_template: '{{ states(''select.goe_081320_psm'') != ''1'' }}'
+              then:
+              - action: select.select_option
+                target:
+                  entity_id: select.goe_081320_psm
+                data:
+                  option: '1'
+            - variables:
+                target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_081320_amp
+                data:
+                  value: '{{ target_amp | int }}'
+          - action: select.select_option
+            target:
+              entity_id: select.goe_081320_frc
+            data:
+              option: '0'
+        - conditions:
+          - condition: template
+            value_template: '{{ states(''select.goe_081320_psm'') == ''1'' and max_car_total_w >= 4800 }}'
+          sequence:
+          - action: select.select_option
+            target:
+              entity_id: select.goe_081320_psm
+            data:
+              option: '0'
           - variables:
               target_amp: '{{ [16, [6, (max_car_total_w / 690) | int] | max] | min }}'
           - if:
@@ -2254,27 +2456,37 @@
                 entity_id: number.goe_081320_amp
               data:
                 value: '{{ target_amp | int }}'
-          else:
+        - conditions:
+          - condition: template
+            value_template: '{{ (states(''number.goe_081320_amp'') | int(16)) < 16 }}'
+          sequence:
           - if:
             - condition: template
-              value_template: '{{ states(''select.goe_081320_psm'') != ''1'' }}'
+              value_template: '{{ states(''select.goe_081320_psm'') == ''1'' }}'
             then:
-            - action: select.select_option
-              target:
-                entity_id: select.goe_081320_psm
-              data:
-                option: '1'
-          - variables:
-              target_amp: '{{ [16, [6, (max_car_total_w / 230) | int] | max] | min }}'
-          - if:
-            - condition: template
-              value_template: '{{ (states(''number.goe_081320_amp'') | int(-1)) != (target_amp | int) }}'
-            then:
-            - action: number.set_value
-              target:
-                entity_id: number.goe_081320_amp
-              data:
-                value: '{{ target_amp | int }}'
+            - variables:
+                target_amp: '{{ [16, [6, ((max_car_total_w - 300) / 230) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (target_amp | int) > (states(''number.goe_081320_amp'') | int(16)) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_081320_amp
+                data:
+                  value: '{{ target_amp | int }}'
+            else:
+            - variables:
+                target_amp: '{{ [16, [6, ((max_car_total_w - 300) / 690) | int] | max] | min }}'
+            - if:
+              - condition: template
+                value_template: '{{ (target_amp | int) > (states(''number.goe_081320_amp'') | int(16)) }}'
+              then:
+              - action: number.set_value
+                target:
+                  entity_id: number.goe_081320_amp
+                data:
+                  value: '{{ target_amp | int }}'
     - conditions:
       - condition: template
         value_template: '{{ modus == ''Sofort (Max)'' or (modus == ''Smart (Auto-Prio)''
