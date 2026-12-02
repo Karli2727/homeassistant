@@ -253,6 +253,9 @@
   - action: notify.mobile_app_karl_s_s26
     data:
       message: 3D Druck fertig, wird in 15 min abgeschaltet (nach Timelapse-Upload)
+      data:
+        clickAction: /lovelace/3d
+        url: /lovelace/3d
   mode: single
 - id: '1734443818112'
   alias: Octoprint Turn OFF
@@ -272,6 +275,9 @@
   - action: notify.mobile_app_karl_s_s26
     data:
       message: 3D Drucker abgeschaltet
+      data:
+        clickAction: /lovelace/3d
+        url: /lovelace/3d
   - action: switch.turn_off
     metadata: {}
     data: {}
@@ -332,18 +338,30 @@
         metadata: {}
         data:
           message: Waschmaschine Fertig
+          data:
+            clickAction: /lovelace/0
+            url: /lovelace/0
       - action: notify.mobile_app_s25
         metadata: {}
         data:
           message: Waschmaschine Fertig
+          data:
+            clickAction: /lovelace/0
+            url: /lovelace/0
       pre_actions:
       - action: notify.mobile_app_karl_s_s26
         metadata: {}
         data:
           message: Waschmaschine An
+          data:
+            clickAction: /lovelace/0
+            url: /lovelace/0
       - action: notify.mobile_app_s25
         data:
           message: Waschmaschine An
+          data:
+            clickAction: /lovelace/0
+            url: /lovelace/0
 - id: '1744649505138'
   alias: Trockner Monitor
   description: ''
@@ -358,19 +376,31 @@
         metadata: {}
         data:
           message: Trockner Fertig
+          data:
+            clickAction: /lovelace/0
+            url: /lovelace/0
       - action: notify.mobile_app_s25
         metadata: {}
         data:
           message: Trockner Fertig
+          data:
+            clickAction: /lovelace/0
+            url: /lovelace/0
       pre_actions:
       - action: notify.mobile_app_karl_s_s26
         metadata: {}
         data:
           message: Trockner An
+          data:
+            clickAction: /lovelace/0
+            url: /lovelace/0
       - action: notify.mobile_app_s25
         metadata: {}
         data:
           message: Trockner An
+          data:
+            clickAction: /lovelace/0
+            url: /lovelace/0
 - id: '1745820317160'
   alias: 'Auto Licht Aus Helligkeit '
   description: ''
@@ -767,6 +797,9 @@
     metadata: {}
     data:
       message: MAX Pumpe 1
+      data:
+        clickAction: /wasser/wasser
+        url: /wasser/wasser
   - action: ffmpeg.restart
     metadata: {}
     data: {}
@@ -786,6 +819,9 @@
     metadata: {}
     data:
       message: MAX Pumpe 2
+      data:
+        clickAction: /wasser/wasser
+        url: /wasser/wasser
   - action: ffmpeg.restart
     metadata: {}
     data: {}
@@ -1002,6 +1038,9 @@
     metadata: {}
     data:
       message: Füllstand 100%
+      data:
+        clickAction: /wasser/wasser
+        url: /wasser/wasser
   mode: single
 - id: '1767267103241'
   alias: Phoniebox-Radio-Pause-Stop
@@ -1218,6 +1257,9 @@
     metadata: {}
     data:
       message: WILLHABEN HOM
+      data:
+        clickAction: /lovelace/0
+        url: /lovelace/0
   mode: single
 - id: '1774693659536'
   alias: willhaben web scraper 5min intervall
@@ -1272,11 +1314,17 @@
         data:
           title: Schwimmer Alarm
           message: Schwimmer 24V seit >60s aktiv, aber Pumpe 1 und Pumpe 2 sind aus!
+          data:
+            clickAction: /wasser/wasser
+            url: /wasser/wasser
       - action: notify.mobile_app_sm_helmuth
         metadata: {}
         data:
           title: Schwimmer Alarm
           message: Schwimmer 24V seit >60s aktiv, aber Pumpe 1 und Pumpe 2 sind aus!
+          data:
+            clickAction: /wasser/wasser
+            url: /wasser/wasser
       - wait_for_trigger:
         - trigger: state
           entity_id:
@@ -1342,6 +1390,9 @@
 
         Der Schwimmer war {{ stunden }} Std, {{ minuten }} Min und {{ rest_sekunden
         }} Sek eingeschaltet.'
+      data:
+        clickAction: /wasser/wasser
+        url: /wasser/wasser
   - action: notify.mobile_app_sm_helmuth
     metadata: {}
     data:
@@ -1352,6 +1403,9 @@
 
         Der Schwimmer war {{ stunden }} Std, {{ minuten }} Min und {{ rest_sekunden
         }} Sek eingeschaltet.'
+      data:
+        clickAction: /wasser/wasser
+        url: /wasser/wasser
   mode: single
 - id: '1785837625227'
   alias: Klima Fitness Aus 22h
@@ -1478,11 +1532,17 @@
     data:
       message: Tiefkühler offen
       title: Tiefkühler
+      data:
+        clickAction: /lovelace/0
+        url: /lovelace/0
   - action: notify.mobile_app_s25
     metadata: {}
     data:
       message: Offen bzw über -10°C
       title: Tiefkühler
+      data:
+        clickAction: /lovelace/0
+        url: /lovelace/0
   mode: single
 - id: '1787811223412'
   alias: Warnung Kühlschrank
@@ -1507,11 +1567,17 @@
     data:
       title: Kühlschrank
       message: Offen bzw über 16°C
+      data:
+        clickAction: /lovelace/0
+        url: /lovelace/0
   - action: notify.mobile_app_s25
     metadata: {}
     data:
       message: Offen bzw über 16°C
       title: 'Kühlschrank '
+      data:
+        clickAction: /lovelace/0
+        url: /lovelace/0
   mode: single
 - id: '1787811464565'
   alias: Warnung Tiefkühler Batterie
@@ -1529,6 +1595,9 @@
     data:
       message: Batterie tauschen
       title: 'Tiefkühler '
+      data:
+        clickAction: /lovelace/0
+        url: /lovelace/0
   mode: single
 - id: '1788685779057'
   alias: Ventilator Auto Off
@@ -1695,7 +1764,8 @@
   mode: restart
 - id: '202611160003'
   alias: go-e GS Modus-Umschaltung
-  description: Reagiert sofort auf Moduswechsel für go-e Gut Schoderleh (inkl. Hardware-Fallback lmo=4)
+  description: '[DEAKTIVIERT bis auf weiteres – kein Eingriff in GS go-e] Reagiert sofort auf Moduswechsel für go-e Gut Schoderleh (inkl. Hardware-Fallback lmo=4)'
+  initial_state: false
   triggers:
   - trigger: state
     entity_id: input_select.goe_gs_lademodus
@@ -2086,8 +2156,8 @@
   max: 3
 - id: '202611160004'
   alias: go-e GS PV-Überschuss & Smart Regelung
-  description: Dynamische 1p/3p PV-Überschuss-, Smart- und Spitzenlast-Regelung für go-e
-    Gut Schoderleh
+  description: '[DEAKTIVIERT bis auf weiteres – kein Eingriff in GS go-e] Dynamische 1p/3p PV-Überschuss-, Smart- und Spitzenlast-Regelung für go-e Gut Schoderleh'
+  initial_state: false
   triggers:
   - trigger: time_pattern
     seconds: /30
@@ -2104,7 +2174,7 @@
     state: 'on'
   - condition: template
     value_template: '{{ states(''input_select.goe_gs_lademodus'') in [''Smart (Auto-Prio)'',
-      ''PV-Überschuss'', ''Sofort (Max)'', ''Manuell (App / Frei)''] }}'
+      ''PV-Überschuss'', ''Sofort (Max)''] }}'
   actions:
   - variables:
       modus: '{{ states(''input_select.goe_gs_lademodus'') }}'
@@ -2429,6 +2499,9 @@
           title: KIA EV5 angesteckt
           message: 'Akku: {{ auto_soc }} % (Ziel: {{ auto_ziel }} %) · Modus: {{ modus
             }} · PV-Forecast morgen: {{ fc }} kWh'
+          data:
+            clickAction: /energie-laden/ev5
+            url: /energie-laden/ev5
     - conditions:
       - condition: trigger
         id: charging_start
@@ -2438,6 +2511,9 @@
           title: KIA EV5 lädt
           message: 'Ladung gestartet ({{ power_kw }} kW) · Akku: {{ auto_soc }} %
             → {{ auto_ziel }} % · Modus: {{ modus }}'
+          data:
+            clickAction: /energie-laden/ev5
+            url: /energie-laden/ev5
     - conditions:
       - condition: trigger
         id: target_reached
@@ -2447,6 +2523,9 @@
           title: 'KIA EV5: Ladeziel erreicht'
           message: 'Akku bei {{ auto_soc }} % (Ziel {{ auto_ziel }} %) · Geladen:
             {{ kwh }} kWh. Wallbox pausiert.'
+          data:
+            clickAction: /energie-laden/ev5
+            url: /energie-laden/ev5
     - conditions:
       - condition: trigger
         id: unplugged
@@ -2456,6 +2535,9 @@
           title: KIA EV5 abgesteckt
           message: 'Session beendet · Geladen: {{ kwh }} kWh · Aktueller Akku: {{
             auto_soc }} %'
+          data:
+            clickAction: /energie-laden/ev5
+            url: /energie-laden/ev5
   mode: queued
 - id: '202611160008'
   alias: go-e GS KIA Niro Benachrichtigungen (Helmuth)
@@ -2505,6 +2587,9 @@
           title: KIA e-Niro angesteckt
           message: 'Akku: {{ auto_soc }} % (Ziel: {{ auto_ziel }} %) · Modus: {{ modus
             }} · PV-Forecast morgen: {{ fc }} kWh'
+          data:
+            clickAction: /energie-laden/kiki
+            url: /energie-laden/kiki
     - conditions:
       - condition: trigger
         id: charging_start
@@ -2514,6 +2599,9 @@
           title: KIA e-Niro lädt
           message: 'Ladung gestartet ({{ power_kw }} kW) · Akku: {{ auto_soc }} %
             → {{ auto_ziel }} % · Modus: {{ modus }}'
+          data:
+            clickAction: /energie-laden/kiki
+            url: /energie-laden/kiki
     - conditions:
       - condition: trigger
         id: target_reached
@@ -2523,6 +2611,9 @@
           title: 'KIA e-Niro: Ladeziel erreicht'
           message: 'Akku bei {{ auto_soc }} % (Ziel {{ auto_ziel }} %) · Geladen:
             {{ kwh }} kWh. Wallbox pausiert.'
+          data:
+            clickAction: /energie-laden/kiki
+            url: /energie-laden/kiki
     - conditions:
       - condition: trigger
         id: unplugged
@@ -2532,6 +2623,9 @@
           title: KIA e-Niro abgesteckt
           message: 'Session beendet · Geladen: {{ kwh }} kWh · Aktueller Akku: {{
             auto_soc }} %'
+          data:
+            clickAction: /energie-laden/kiki
+            url: /energie-laden/kiki
   mode: queued
 - id: '202611170001'
   alias: go-e KS EV5 Verstell-Warnung an Karl
@@ -2591,6 +2685,8 @@
       title: '⚠️ EV5 verstellt durch {{ who }}'
       message: '{{ label }} wurde von „{{ old_disp }}“ auf „{{ new_disp }}“ geändert.'
       data:
+        clickAction: /energie-laden/ev5
+        url: /energie-laden/ev5
         tag: 'ev5_change_{{ trigger.entity_id }}'
         importance: high
         actions:
@@ -2667,6 +2763,8 @@
       title: ✅ EV5 Einstellung wiederhergestellt
       message: '{{ label }} wurde auf „{{ old_val }}“ zurückgesetzt.'
       data:
+        clickAction: /energie-laden/ev5
+        url: /energie-laden/ev5
         tag: 'ev5_change_{{ ent }}'
 - id: '202611160010'
   alias: Velux Stromwächter (Auto-Einschalten)
@@ -2728,6 +2826,9 @@
       title: 🚗 EV5 Kindergarten-Klima aktiv
       message: '{{ mode_txt }} bei {{ t | round(1) }} °C Außentemperatur für 15 Min
         gestartet (Abfahrt 07:30).'
+      data:
+        clickAction: /energie-laden/ev5
+        url: /energie-laden/ev5
 - id: '202611180001'
   alias: EEG Batteriespeicher Klein Schoderleh mit Hof-Überschuss laden
   description: Lädt bei aktivierter EEG-Kopplung überschüssigen Hof-Strom (Gut Schoderleh)
@@ -2913,6 +3014,8 @@
               title: '📡 KIA EV5: Modem reagiert nicht'
               message: 'Trotz Aufweck-Befehl seit {{ ((as_timestamp(now()) - as_timestamp(states(''sensor.ev5_zuletzt_aktualisiert''), 0)) / 3600) | round(1) }} Std. kein Kontakt (letzter Stand: {{ states(''sensor.ev5_ladestand_ev_batterie'') }} %). Falls nicht im Funkloch: Im Auto kurz ‚Kia Connect → Neu konfigurieren‘ tippen.'
               data:
+                clickAction: /energie-laden/ev5
+                url: /energie-laden/ev5
                 tag: ev5_modem_hang
 - id: '202611180004'
   alias: Fronius KS Speicher Auto-Reload bei unavailable
@@ -3023,6 +3126,9 @@
   - action: notify.mobile_app_karl_s_s26
     data:
       message: 3D Drucker heizt >150 °C seit 15 min ohne aktiven Druck – schalte ab!
+      data:
+        clickAction: /lovelace/3d
+        url: /lovelace/3d
   - action: switch.turn_off
     target:
       entity_id: switch.shellyplugsg3_d885ac1fdc34
