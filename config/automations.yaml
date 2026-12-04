@@ -3338,7 +3338,7 @@
     entity_id: input_boolean.ev5_smart_klima_morgens
     state: 'on'
   - condition: template
-    value_template: '{{ (trigger.id == ''schultag'' and is_state(''binary_sensor.noe_schultag'', ''on'')) or (trigger.id == ''wochenende'' and now().weekday() >= 5) }}'
+    value_template: '{{ (trigger.id == ''schultag'' and is_state(''binary_sensor.no_schultag'', ''on'')) or (trigger.id == ''wochenende'' and now().weekday() >= 5) }}'
   - condition: template
     value_template: '{{ is_state(''device_tracker.ev5_ort'', ''home'') or is_state(''binary_sensor.goe_337853_car_0'',
       ''on'') }}'
