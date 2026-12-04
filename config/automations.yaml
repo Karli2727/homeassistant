@@ -324,83 +324,224 @@
     target:
       entity_id: light.licht_parkplatz
   mode: single
-- id: '1744649344598'
-  alias: Waschmaschine Monitor
-  description: ''
-  use_blueprint:
-    path: sbyx/notify-or-do-something-when-an-appliance-like-a-dishwasher-or-washing-machine-finishes.yaml
-    input:
-      power_sensor: sensor.schalter_waschmaschine_energy_apparentpower
-      starting_threshold: 100
-      finishing_threshold: 20
-      actions:
-      - action: notify.mobile_app_karl_s_s26
-        metadata: {}
-        data:
-          message: Waschmaschine Fertig
+- id: miele_waschmaschine_benachrichtigung
+  alias: Miele Waschmaschine Fertig & Erinnerung
+  description: Sofortige High-Priority-Meldung bei Programmende und stündliche Erinnerung
+    solange die Tür geschlossen bleibt.
+  trigger:
+  - platform: state
+    entity_id: sensor.waschmaschine
+    to: program_ended
+    not_from:
+    - unavailable
+    - unknown
+  condition: []
+  action:
+  - variables:
+      programm: '{{ states(''sensor.waschmaschine_programm'') }}'
+  - action: notify.mobile_app_karl_s_s26
+    continue_on_error: true
+    data:
+      title: Waschmaschine fertig
+      message: Die Waschmaschine ist fertig ({{ programm }}). Bitte ausräumen.
+      data:
+        ttl: 0
+        priority: high
+        importance: high
+        channel: Miele
+        tag: miele_waschmaschine
+        clickAction: /lovelace/0
+        url: /lovelace/0
+  - action: notify.mobile_app_s25
+    continue_on_error: true
+    data:
+      title: Waschmaschine fertig
+      message: Die Waschmaschine ist fertig ({{ programm }}). Bitte ausräumen.
+      data:
+        ttl: 0
+        priority: high
+        importance: high
+        channel: Miele
+        tag: miele_waschmaschine
+        clickAction: /lovelace/0
+        url: /lovelace/0
+  - repeat:
+      while:
+      - condition: state
+        entity_id: binary_sensor.waschmaschine_tur
+        state: 'off'
+      - condition: template
+        value_template: '{{ repeat.index <= 6 }}'
+      sequence:
+      - wait_for_trigger:
+        - platform: state
+          entity_id: binary_sensor.waschmaschine_tur
+          to: 'on'
+        timeout:
+          minutes: 60
+        continue_on_timeout: true
+      - if:
+        - condition: template
+          value_template: '{{ not wait.completed }}'
+        - condition: state
+          entity_id: binary_sensor.waschmaschine_tur
+          state: 'off'
+        then:
+        - action: notify.mobile_app_karl_s_s26
+          continue_on_error: true
           data:
-            clickAction: /lovelace/0
-            url: /lovelace/0
-      - action: notify.mobile_app_s25
-        metadata: {}
-        data:
-          message: Waschmaschine Fertig
+            title: 'Erinnerung: Waschmaschine'
+            message: Die Waschmaschine ist seit {{ repeat.index }} Stunde(n) fertig
+              und die Tür wurde noch nicht geöffnet.
+            data:
+              ttl: 0
+              priority: high
+              importance: high
+              channel: Miele
+              tag: miele_waschmaschine
+              clickAction: /lovelace/0
+              url: /lovelace/0
+        - action: notify.mobile_app_s25
+          continue_on_error: true
           data:
-            clickAction: /lovelace/0
-            url: /lovelace/0
-      pre_actions:
-      - action: notify.mobile_app_karl_s_s26
-        metadata: {}
-        data:
-          message: Waschmaschine An
+            title: 'Erinnerung: Waschmaschine'
+            message: Die Waschmaschine ist seit {{ repeat.index }} Stunde(n) fertig
+              und die Tür wurde noch nicht geöffnet.
+            data:
+              ttl: 0
+              priority: high
+              importance: high
+              channel: Miele
+              tag: miele_waschmaschine
+              clickAction: /lovelace/0
+              url: /lovelace/0
+        else:
+        - if:
+          - condition: template
+            value_template: '{{ wait.completed }}'
+          then:
+          - action: notify.mobile_app_karl_s_s26
+            continue_on_error: true
+            data:
+              message: clear_notification
+              data:
+                tag: miele_waschmaschine
+          - action: notify.mobile_app_s25
+            continue_on_error: true
+            data:
+              message: clear_notification
+              data:
+                tag: miele_waschmaschine
+  mode: restart
+- id: miele_waschetrockner_benachrichtigung
+  alias: Miele Wäschetrockner Fertig & Erinnerung
+  description: Sofortige High-Priority-Meldung bei Programmende und stündliche Erinnerung
+    solange die Tür geschlossen bleibt.
+  trigger:
+  - platform: state
+    entity_id: sensor.waschetrockner
+    to: program_ended
+    not_from:
+    - unavailable
+    - unknown
+  condition: []
+  action:
+  - variables:
+      programm: '{{ states(''sensor.waschetrockner_programm'') }}'
+  - action: notify.mobile_app_karl_s_s26
+    continue_on_error: true
+    data:
+      title: Wäschetrockner fertig
+      message: Der Wäschetrockner ist fertig ({{ programm }}). Bitte ausräumen.
+      data:
+        ttl: 0
+        priority: high
+        importance: high
+        channel: Miele
+        tag: miele_waschetrockner
+        clickAction: /lovelace/0
+        url: /lovelace/0
+  - action: notify.mobile_app_s25
+    continue_on_error: true
+    data:
+      title: Wäschetrockner fertig
+      message: Der Wäschetrockner ist fertig ({{ programm }}). Bitte ausräumen.
+      data:
+        ttl: 0
+        priority: high
+        importance: high
+        channel: Miele
+        tag: miele_waschetrockner
+        clickAction: /lovelace/0
+        url: /lovelace/0
+  - repeat:
+      while:
+      - condition: state
+        entity_id: binary_sensor.waschetrockner_tur
+        state: 'off'
+      - condition: template
+        value_template: '{{ repeat.index <= 6 }}'
+      sequence:
+      - wait_for_trigger:
+        - platform: state
+          entity_id: binary_sensor.waschetrockner_tur
+          to: 'on'
+        timeout:
+          minutes: 60
+        continue_on_timeout: true
+      - if:
+        - condition: template
+          value_template: '{{ not wait.completed }}'
+        - condition: state
+          entity_id: binary_sensor.waschetrockner_tur
+          state: 'off'
+        then:
+        - action: notify.mobile_app_karl_s_s26
+          continue_on_error: true
           data:
-            clickAction: /lovelace/0
-            url: /lovelace/0
-      - action: notify.mobile_app_s25
-        data:
-          message: Waschmaschine An
+            title: 'Erinnerung: Wäschetrockner'
+            message: Der Wäschetrockner ist seit {{ repeat.index }} Stunde(n) fertig
+              und die Tür wurde noch nicht geöffnet.
+            data:
+              ttl: 0
+              priority: high
+              importance: high
+              channel: Miele
+              tag: miele_waschetrockner
+              clickAction: /lovelace/0
+              url: /lovelace/0
+        - action: notify.mobile_app_s25
+          continue_on_error: true
           data:
-            clickAction: /lovelace/0
-            url: /lovelace/0
-- id: '1744649505138'
-  alias: Trockner Monitor
-  description: ''
-  use_blueprint:
-    path: sbyx/notify-or-do-something-when-an-appliance-like-a-dishwasher-or-washing-machine-finishes.yaml
-    input:
-      power_sensor: sensor.schalter_trockner_energy_apparentpower
-      starting_threshold: 100
-      finishing_threshold: 20
-      actions:
-      - action: notify.mobile_app_karl_s_s26
-        metadata: {}
-        data:
-          message: Trockner Fertig
-          data:
-            clickAction: /lovelace/0
-            url: /lovelace/0
-      - action: notify.mobile_app_s25
-        metadata: {}
-        data:
-          message: Trockner Fertig
-          data:
-            clickAction: /lovelace/0
-            url: /lovelace/0
-      pre_actions:
-      - action: notify.mobile_app_karl_s_s26
-        metadata: {}
-        data:
-          message: Trockner An
-          data:
-            clickAction: /lovelace/0
-            url: /lovelace/0
-      - action: notify.mobile_app_s25
-        metadata: {}
-        data:
-          message: Trockner An
-          data:
-            clickAction: /lovelace/0
-            url: /lovelace/0
+            title: 'Erinnerung: Wäschetrockner'
+            message: Der Wäschetrockner ist seit {{ repeat.index }} Stunde(n) fertig
+              und die Tür wurde noch nicht geöffnet.
+            data:
+              ttl: 0
+              priority: high
+              importance: high
+              channel: Miele
+              tag: miele_waschetrockner
+              clickAction: /lovelace/0
+              url: /lovelace/0
+        else:
+        - if:
+          - condition: template
+            value_template: '{{ wait.completed }}'
+          then:
+          - action: notify.mobile_app_karl_s_s26
+            continue_on_error: true
+            data:
+              message: clear_notification
+              data:
+                tag: miele_waschetrockner
+          - action: notify.mobile_app_s25
+            continue_on_error: true
+            data:
+              message: clear_notification
+              data:
+                tag: miele_waschetrockner
+  mode: restart
 - id: '1745820317160'
   alias: 'Auto Licht Aus Helligkeit '
   description: ''
@@ -3182,19 +3323,22 @@
     target:
       entity_id: switch.licht_tischlampe_fernseher
 - id: '202611170003'
-  alias: EV5 Smarte Kindergarten-Vorklimatisierung (07:15)
-  description: Startet Mo-Fr um 07:15 Uhr automatisch Heizen/Enteisen (Winter) oder
-    Kühlen (Sommer) 15 Min vor Abfahrt um 07:30 Uhr.
+  alias: EV5 Smarte Morgen-Vorklimatisierung (Schultage 07:15 / Sa-So 07:45)
+  description: Startet Mo–Fr an NÖ-Schultagen um 07:15 Uhr (Abfahrt 07:30) sowie Sa/So um 07:45 Uhr (Abfahrt 08:00) automatisch Heizen/Enteisen oder Kühlen für 15 Min.
   mode: single
   triggers:
   - trigger: time
-    at: 07:15:00
+    at: '07:15:00'
+    id: schultag
+  - trigger: time
+    at: '07:45:00'
+    id: wochenende
   conditions:
   - condition: state
     entity_id: input_boolean.ev5_smart_klima_morgens
     state: 'on'
   - condition: template
-    value_template: '{{ now().weekday() < 5 }}'
+    value_template: '{{ (trigger.id == ''schultag'' and is_state(''binary_sensor.noe_schultag'', ''on'')) or (trigger.id == ''wochenende'' and now().weekday() >= 5) }}'
   - condition: template
     value_template: '{{ is_state(''device_tracker.ev5_ort'', ''home'') or is_state(''binary_sensor.goe_337853_car_0'',
       ''on'') }}'
@@ -3214,12 +3358,13 @@
         (state_attr(''weather.forecast_home'', ''temperature'') | float(10)) }}'
       mode_txt: '{{ ''❄️ Frost-Enteisung (22 °C)'' if t < 4 else (''🔥 Vorheizen (21,5 °C)''
         if t < 17 else ''☀️ Sommer-Kühlen (19,5 °C)'') }}'
+      abfahrt_txt: '{{ ''07:30'' if trigger.id == ''schultag'' else ''08:00'' }}'
   - action: notify.mobile_app_karl_s_s26
     continue_on_error: true
     data:
-      title: 🚗 EV5 Kindergarten-Klima aktiv
+      title: 🚗 EV5 Morgen-Klima aktiv
       message: '{{ mode_txt }} bei {{ t | round(1) }} °C Außentemperatur für 15 Min
-        gestartet (Abfahrt 07:30).'
+        gestartet (Abfahrt {{ abfahrt_txt }}).'
       data:
         clickAction: /energie-laden/ev5
         url: /energie-laden/ev5

@@ -853,6 +853,34 @@ template:
             } %}
             {{ ([item] + (prev | list))[:20] }}
 
+  - binary_sensor:
+      - name: "NÖ Schultag"
+        unique_id: noe_schultag
+        icon: "mdi:school"
+        state: >
+          {% set d = now() %}
+          {% if d.weekday() >= 5 %}
+            off
+          {% else %}
+            {% set md = d.strftime('%m-%d') %}
+            {% set ds = d.strftime('%Y-%m-%d') %}
+            {% set fixed_off = md in ['01-01', '01-06', '05-01', '08-15', '10-26', '11-01', '11-02', '11-15', '12-08', '12-24', '12-25', '12-26', '12-31'] %}
+            {% set mov_off = ds in ['2027-03-29', '2027-05-06', '2027-05-17', '2027-05-18', '2027-05-27', '2028-04-17', '2028-05-25', '2028-06-05', '2028-06-06', '2028-06-15'] %}
+            {% set ferien = (
+              ('2026-12-24' <= ds <= '2027-01-06') or
+              ('2027-02-01' <= ds <= '2027-02-06') or
+              ('2027-03-20' <= ds <= '2027-03-29') or
+              ('2027-05-15' <= ds <= '2027-05-18') or
+              ('2027-07-03' <= ds <= '2027-09-05') or
+              ('2027-10-27' <= ds <= '2027-10-31') or
+              ('2027-12-24' <= ds <= '2028-01-06') or
+              ('2028-02-05' <= ds <= '2028-02-13') or
+              ('2028-04-08' <= ds <= '2028-04-17') or
+              ('2028-07-01' <= ds <= '2028-09-03')
+            ) %}
+            {{ 'off' if (fixed_off or mov_off or ferien) else 'on' }}
+          {% endif %}
+
 input_number:
   pumpe_1_dauer_log:
     name: "Pumpe 1 Letzte Pumpung (min)"
@@ -1072,7 +1100,7 @@ input_boolean:
     initial: false
     icon: mdi:bell-off
   ev5_smart_klima_morgens:
-    name: "EV5 Kindergarten-Vorklimatisierung (Mo–Fr 07:15)"
+    name: "EV5 Morgen-Vorklimatisierung (Schultage 07:15 · Sa/So 07:45)"
     initial: true
     icon: mdi:car-seat-heater
   eeg_ueberschuss_aktiv:
@@ -1084,6 +1112,10 @@ input_boolean:
   goe_gs_spitzenlast_aktiv:
     name: "go-e GS Spitzenlast-Eingriff aktiv"
     icon: mdi:shield-alert
+  fotobox_alarmierung:
+    name: "Retro-Fotobox Push-Alarme (Event-Betrieb)"
+    initial: true
+    icon: mdi:camera-reticle
 
 input_text:
   goe_ks_saved_psm:
