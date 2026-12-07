@@ -1103,6 +1103,10 @@ input_boolean:
     name: "EV5 Morgen-Vorklimatisierung (Schultage 07:15 · Sa/So 07:45)"
     initial: true
     icon: mdi:car-seat-heater
+  ev5_vorheizen_22c:
+    name: "EV5 Vorheizen 22 °C"
+    initial: false
+    icon: mdi:car-seat-heater
   eeg_ueberschuss_aktiv:
     name: "EEG-Überschuss-Kopplung aktiv (Hof → Klein Schoderleh)"
     icon: mdi:transmission-tower-import

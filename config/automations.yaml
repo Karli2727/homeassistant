@@ -3802,3 +3802,78 @@
         name: go-e GS Spitzenlast-Schutz
         message: 'Fail-Safe Rückstellung ({{ reason_txt }}) auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }} {{ saved_amp }} A.'
         entity_id: sensor.go_e_gs_spitzenlast_schutz_status
+- id: '202612070001'
+  alias: EV5 Vorheizen 22 °C Toggle-Steuerung (15 Min Auto-Aus)
+  description: Startet beim Einschalten 15 Min. Klimatisierung auf 22 °C, schaltet den Toggle nach 15 Min. automatisch wieder aus und bricht bei manuellem Ausschalten sofort ab.
+  mode: queued
+  max: 5
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.ev5_vorheizen_22c
+    from: 'off'
+    to: 'on'
+    id: start
+  - trigger: state
+    entity_id: input_boolean.ev5_vorheizen_22c
+    from: 'on'
+    to: 'off'
+    id: stop
+  - trigger: state
+    entity_id: input_boolean.ev5_vorheizen_22c
+    to: 'on'
+    for:
+      minutes: 15
+    id: auto_off
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: start
+      sequence:
+      - variables:
+          ws: '{{ states(''sensor.wettersensor_temperature'') }}'
+          temp: '{{ ws | float if ws not in [''unknown'', ''unavailable'', ''none''] else (state_attr(''weather.forecast_home'', ''temperature'') | float(5)) }}'
+          use_defrost: '{{ temp < 4 }}'
+          use_heating: '{{ ''1'' if temp < 15 else ''0'' }}'
+      - action: kia_uvo.start_climate
+        data:
+          device_id: f551a60bb030d66d76443b526be88415
+          duration: 15
+          climate: true
+          temperature: 22
+          defrost: '{{ use_defrost }}'
+          heating: '{{ use_heating }}'
+      - action: notify.mobile_app_karl_s_s26
+        continue_on_error: true
+        data:
+          title: '🔥 EV5 heizt auf 22 °C'
+          message: '{{ ''❄️ inkl. Enteisung'' if use_defrost else ''Vorheizen'' }} für 15 Min. gestartet ({{ temp | round(1) }} °C außen). Nochmal tippen zum Abbrechen.'
+          data:
+            clickAction: /energie-laden/ev5
+            url: /energie-laden/ev5
+            tag: ev5_klima_22c
+    - conditions:
+      - condition: trigger
+        id: auto_off
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ev5_vorheizen_22c
+    - conditions:
+      - condition: trigger
+        id: stop
+      - condition: template
+        value_template: '{{ (as_timestamp(now()) - as_timestamp(trigger.from_state.last_changed, 0)) < 890 }}'
+      sequence:
+      - action: kia_uvo.stop_climate
+        data:
+          device_id: f551a60bb030d66d76443b526be88415
+      - action: notify.mobile_app_karl_s_s26
+        continue_on_error: true
+        data:
+          title: '⏹️ EV5 Vorheizen abgebrochen'
+          message: Klimatisierung wurde gestoppt.
+          data:
+            clickAction: /energie-laden/ev5
+            url: /energie-laden/ev5
+            tag: ev5_klima_22c
