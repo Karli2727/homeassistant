@@ -3803,8 +3803,8 @@
         message: 'Fail-Safe Rückstellung ({{ reason_txt }}) auf {{ ''1p'' if saved_psm == ''1'' else ''3p'' }} {{ saved_amp }} A.'
         entity_id: sensor.go_e_gs_spitzenlast_schutz_status
 - id: '202612070001'
-  alias: EV5 Vorheizen 22 °C Toggle-Steuerung (15 Min Auto-Aus)
-  description: Startet beim Einschalten 15 Min. Klimatisierung auf 22 °C, schaltet den Toggle nach 15 Min. automatisch wieder aus und bricht bei manuellem Ausschalten sofort ab.
+  alias: EV5 Vorklimatisierung 22 °C Toggle-Steuerung (15 Min Auto-Aus)
+  description: Startet beim Einschalten 15 Min. Heizen oder Kühlen auf 22 °C (Winter/Sommer), synchronisiert sich mit dem Fahrzeug-Klimastatus, schaltet nach 15 Min. automatisch aus und bricht bei manuellem Ausschalten sofort ab.
   mode: queued
   max: 5
   triggers:
@@ -3824,15 +3824,27 @@
     for:
       minutes: 15
     id: auto_off
+  - trigger: state
+    entity_id: binary_sensor.ev5_klimaanlage
+    to: 'on'
+    id: sync_on
+  - trigger: state
+    entity_id: binary_sensor.ev5_klimaanlage
+    from: 'on'
+    to: 'off'
+    id: sync_off
   actions:
   - choose:
     - conditions:
       - condition: trigger
         id: start
+      - condition: template
+        value_template: '{{ trigger.to_state.context.user_id is not none }}'
       sequence:
       - variables:
           ws: '{{ states(''sensor.wettersensor_temperature'') }}'
           temp: '{{ ws | float if ws not in [''unknown'', ''unavailable'', ''none''] else (state_attr(''weather.forecast_home'', ''temperature'') | float(5)) }}'
+          is_summer: '{{ temp >= 20 }}'
           use_defrost: '{{ temp < 4 }}'
           use_heating: '{{ ''1'' if temp < 15 else ''0'' }}'
       - action: kia_uvo.start_climate
@@ -3846,12 +3858,32 @@
       - action: notify.mobile_app_karl_s_s26
         continue_on_error: true
         data:
-          title: '🔥 EV5 heizt auf 22 °C'
-          message: '{{ ''❄️ inkl. Enteisung'' if use_defrost else ''Vorheizen'' }} für 15 Min. gestartet ({{ temp | round(1) }} °C außen). Nochmal tippen zum Abbrechen.'
+          title: '{{ ''❄️ EV5 kühlt auf 22 °C'' if is_summer else ''🔥 EV5 heizt auf 22 °C'' }}'
+          message: '{{ ''Klimatisierung (Kühlen)'' if is_summer else (''❄️ inkl. Enteisung'' if use_defrost else ''Vorheizen'') }} für 15 Min. gestartet ({{ temp | round(1) }} °C außen). Nochmal tippen zum Abbrechen.'
           data:
             clickAction: /energie-laden/ev5
             url: /energie-laden/ev5
             tag: ev5_klima_22c
+    - conditions:
+      - condition: trigger
+        id: sync_on
+      - condition: state
+        entity_id: input_boolean.ev5_vorheizen_22c
+        state: 'off'
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ev5_vorheizen_22c
+    - conditions:
+      - condition: trigger
+        id: sync_off
+      - condition: state
+        entity_id: input_boolean.ev5_vorheizen_22c
+        state: 'on'
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.ev5_vorheizen_22c
     - conditions:
       - condition: trigger
         id: auto_off
@@ -3863,7 +3895,7 @@
       - condition: trigger
         id: stop
       - condition: template
-        value_template: '{{ (as_timestamp(now()) - as_timestamp(trigger.from_state.last_changed, 0)) < 890 }}'
+        value_template: '{{ trigger.to_state.context.user_id is not none }}'
       sequence:
       - action: kia_uvo.stop_climate
         data:
@@ -3871,8 +3903,8 @@
       - action: notify.mobile_app_karl_s_s26
         continue_on_error: true
         data:
-          title: '⏹️ EV5 Vorheizen abgebrochen'
-          message: Klimatisierung wurde gestoppt.
+          title: '⏹️ EV5 Klimatisierung gestoppt'
+          message: Vorklimatisierung wurde abgebrochen.
           data:
             clickAction: /energie-laden/ev5
             url: /energie-laden/ev5
