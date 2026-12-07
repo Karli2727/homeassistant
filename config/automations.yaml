@@ -3909,3 +3909,79 @@
             clickAction: /energie-laden/ev5
             url: /energie-laden/ev5
             tag: ev5_klima_22c
+- id: '202612070002'
+  alias: EV5 Auto-Absperren nach Karl Bluetooth-Ende (35 Min)
+  description: Merkt sich Karls EV5-Bluetooth-Verbindung (1C:D3:AF:53:91:38) und sperrt 35 Min. nach Trennung modem-schonend ab, falls der 30-Min.-Cloud-Cache noch unlocked meldet.
+  mode: queued
+  max: 3
+  triggers:
+  - trigger: template
+    value_template: '{{ ''1C:D3:AF:53:91:38 (EV5)'' in (state_attr(''sensor.karl_s_s26_bluetooth_connection'', ''connected_paired_devices'') | default([], true)) }}'
+    id: bt_on
+  - trigger: template
+    value_template: '{{ ''1C:D3:AF:53:91:38 (EV5)'' not in (state_attr(''sensor.karl_s_s26_bluetooth_connection'', ''connected_paired_devices'') | default([], true)) }}'
+    for:
+      minutes: 35
+    id: bt_off_35m
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: bt_on
+      - condition: state
+        entity_id: input_boolean.karl_war_im_ev5
+        state: 'off'
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.karl_war_im_ev5
+    - conditions:
+      - condition: trigger
+        id: bt_off_35m
+      - condition: state
+        entity_id: input_boolean.karl_war_im_ev5
+        state: 'on'
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.karl_war_im_ev5
+      - if:
+        - condition: state
+          entity_id: lock.ev5_zentralverriegelung
+          state: unlocked
+        - condition: state
+          entity_id: binary_sensor.ev5_motor
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.ev5_tur_vorne_links
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.ev5_tur_vorne_rechts
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.ev5_tur_hinten_links
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.ev5_tur_hinten_rechts
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.ev5_kofferraum
+          state: 'off'
+        - condition: template
+          value_template: '{{ distance(''device_tracker.ev5_ort'', ''person.karl'') > 0.1 }}'
+        - condition: template
+          value_template: '{{ is_state(''device_tracker.ev5_ort'', ''home'') or distance(''device_tracker.ev5_ort'', ''person.lisa'') > 0.1 }}'
+        then:
+        - action: lock.lock
+          continue_on_error: true
+          target:
+            entity_id: lock.ev5_zentralverriegelung
+        - action: notify.mobile_app_karl_s_s26
+          continue_on_error: true
+          data:
+            title: '🔒 EV5 automatisch zugesperrt'
+            message: EV5 stand 35 Min. nach deiner Fahrt noch offen und wurde verriegelt.
+            data:
+              clickAction: /energie-laden/ev5
+              url: /energie-laden/ev5
+              tag: ev5_auto_lock

@@ -1107,6 +1107,9 @@ input_boolean:
     name: "EV5 Vorklimatisierung (22 °C)"
     initial: false
     icon: mdi:air-conditioner
+  karl_war_im_ev5:
+    name: "Karl war zuletzt im EV5 (Bluetooth)"
+    icon: mdi:bluetooth-connect
   eeg_ueberschuss_aktiv:
     name: "EEG-Überschuss-Kopplung aktiv (Hof → Klein Schoderleh)"
     icon: mdi:transmission-tower-import
