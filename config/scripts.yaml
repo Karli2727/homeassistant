@@ -291,3 +291,30 @@ e_niro_klima_stoppen:
   - action: kia_uvo.stop_climate
     data:
       device_id: 36aca21e4b750fbe2a136b9d79e14b29
+ev5_vorheizen_22c:
+  alias: EV5 Vorheizen 22 °C
+  icon: mdi:car-seat-heater
+  mode: single
+  sequence:
+  - variables:
+      ws: '{{ states(''sensor.wettersensor_temperature'') }}'
+      temp: '{{ ws | float if ws not in [''unknown'', ''unavailable'', ''none''] else (state_attr(''weather.forecast_home'', ''temperature'') | float(5)) }}'
+      use_defrost: '{{ temp < 4 }}'
+      use_heating: '{{ ''1'' if temp < 15 else ''0'' }}'
+  - action: kia_uvo.start_climate
+    data:
+      device_id: f551a60bb030d66d76443b526be88415
+      duration: 15
+      climate: true
+      temperature: 22
+      defrost: '{{ use_defrost }}'
+      heating: '{{ use_heating }}'
+  - action: notify.mobile_app_karl_s_s26
+    continue_on_error: true
+    data:
+      title: '🔥 EV5 heizt auf 22 °C'
+      message: '{{ ''❄️ inkl. Enteisung'' if use_defrost else ''Vorheizen'' }} für 15 Min. gestartet ({{ temp | round(1) }} °C außen).'
+      data:
+        clickAction: /energie-laden/ev5
+        url: /energie-laden/ev5
+        tag: ev5_klima_22c
