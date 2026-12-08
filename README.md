@@ -14,6 +14,8 @@ Zentrales Konfigurations-Backup und Dokumentation für die Home-Assistant-Instal
 ## Repository-Struktur
 
 - `config/` – Synchronisierte Home-Assistant-Konfiguration (`configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`, `themes/`, `blueprints/`, `.storage/core.config_entries`).
+- `onleihe-watcher/` – Cron-Skript auf dem Pi für Onleihe-3.0-Neuzugänge (`onleihe_watcher.py`) mit HA-Webhook-Benachrichtigung.
+- `willhaben-watcher/` – Flexibler Willhaben-Suchagent (`willhaben_watcher.py`) gesteuert über 5 HA-Suchfelder + Dashboard-Tab `/nexus/willhaben`.
 - `sync_from_pi.ps1` – PowerShell-Sync-Skript vom Pi per SSH/SCP.
 - `PROJECT_STATUS.md` – Aktueller Projekt- und Aufgabenstatus.
 

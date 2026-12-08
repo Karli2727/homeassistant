@@ -1,0 +1,643 @@
+#!/usr/bin/env python3
+"""Flexibler Willhaben-Watcher für Pi-Nexus mit Steuerung über Home-Assistant-Helper."""
+
+import argparse
+from datetime import datetime, timedelta, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+DEFAULT_HA_BASE_URL = "http://127.0.0.1:8123/api"
+DEFAULT_NOTIFY_SERVICE = "notify/mobile_app_karl_s_s26"
+BASE_SEARCH_URL = "https://www.willhaben.at/iad/kaufen-und-verkaufen/marktplatz"
+LOCK_PATH = Path("/tmp/willhaben_watcher.lock")
+MAX_LOG_BYTES = 512 * 1024
+TRIM_LOG_BYTES = 100 * 1024
+MAX_SEEN_IDS = 300
+MAX_RECENT_NEW = 15
+QUERY_TTL_DAYS = 14
+
+HTTP_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "de-AT,de;q=0.9,en;q=0.8",
+}
+
+
+def load_config() -> dict[str, str]:
+    """Lädt Konfiguration aus .env neben dem Skript und os.environ."""
+    cfg: dict[str, str] = {}
+    env_file = Path(__file__).with_name(".env")
+    if env_file.exists():
+        for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            cfg[key.strip()] = val.strip().strip('"').strip("'")
+
+    for key in ("HA_BASE_URL", "HA_TOKEN", "NOTIFY_SERVICE"):
+        if key in os.environ and os.environ[key]:
+            cfg[key] = os.environ[key]
+
+    cfg.setdefault("HA_BASE_URL", DEFAULT_HA_BASE_URL)
+    cfg.setdefault("NOTIFY_SERVICE", DEFAULT_NOTIFY_SERVICE)
+    return cfg
+
+
+def rotate_log(log_path: Path) -> None:
+    """Kürzt watcher.log auf die letzten ~100 KB, sobald sie > 512 KB ist."""
+    try:
+        if not log_path.exists() or log_path.stat().st_size <= MAX_LOG_BYTES:
+            return
+        data = log_path.read_bytes()[-TRIM_LOG_BYTES:]
+        nl = data.find(b"\n")
+        if nl != -1:
+            data = data[nl + 1 :]
+        log_path.write_bytes(data)
+    except OSError:
+        pass
+
+
+def ha_request(
+    base_url: str, token: str, path: str, payload: dict | None = None, method: str | None = None
+) -> dict:
+    """Führt einen Home-Assistant-API-Request aus."""
+    url = f"{base_url.rstrip('/')}/{path.lstrip('/')}"
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+    }
+    data = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw.strip() else {}
+
+
+def parse_price_number(val: str) -> float | None:
+    """Parst Preisstrings wie '250', '250.50' oder '250,50'."""
+    try:
+        return float(val.replace(",", "."))
+    except ValueError:
+        return None
+
+
+def parse_query(raw: str) -> dict | None:
+    """Parst einen flexiblen Suchstring oder eine komplette Willhaben-URL."""
+    if not raw:
+        return None
+    cleaned = raw.strip()
+    if not cleaned or cleaned.lower() in ("unknown", "unavailable", "none"):
+        return None
+
+    norm_key = re.sub(r"\s+", " ", cleaned).lower()
+
+    # Modus A: Komplette Willhaben-URL (optional mit "| -wort1 -wort2")
+    if cleaned.startswith(("http://", "https://")):
+        url_part = cleaned
+        excludes: list[str] = []
+        if "|" in cleaned:
+            left, right = cleaned.split("|", 1)
+            url_part = left.strip()
+            excludes = [m.lower() for m in re.findall(r"(?:^|\s)-([^\s]+)", right)]
+
+        parts = urllib.parse.urlsplit(url_part)
+        if "willhaben.at" not in parts.netloc.lower():
+            return None
+
+        params = [
+            (k, v)
+            for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+            if k not in ("sort", "rows")
+        ]
+        params.extend([("sort", "1"), ("rows", "30")])
+        search_url = urllib.parse.urlunsplit(
+            (parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(params), "")
+        )
+
+        kw_val = next((v for k, v in params if k == "keyword" and v.strip()), "")
+        min_price = next(
+            (parse_price_number(v) for k, v in params if k == "PRICE_FROM" and v.strip()), None
+        )
+        max_price = next(
+            (parse_price_number(v) for k, v in params if k == "PRICE_TO" and v.strip()), None
+        )
+
+        if kw_val:
+            label = kw_val.strip()
+        else:
+            segs = [s for s in parts.path.split("/") if s and s != "iad"]
+            label = segs[-1].replace("-", " ").title() if segs else "Willhaben-URL"
+        if len(label) > 50:
+            label = label[:47] + "..."
+
+        return {
+            "raw": cleaned,
+            "norm_key": norm_key,
+            "label": label,
+            "search_url": search_url,
+            "excludes": excludes,
+            "min_price": min_price,
+            "max_price": max_price,
+        }
+
+    # Modus B: Smart-Keyword-Syntax
+    excludes = [m.lower() for m in re.findall(r"(?:^|\s)-([^\s]+)", cleaned)]
+    rest = re.sub(r"(?:^|\s)-[^\s]+", " ", cleaned)
+
+    min_price: float | None = None
+    max_price: float | None = None
+
+    range_match = re.search(r"(\d+)\s*(?:-|\.\.)\s*(\d+)\s*(?:€|eur)?", rest, re.IGNORECASE)
+    if range_match:
+        p1, p2 = float(range_match.group(1)), float(range_match.group(2))
+        min_price, max_price = min(p1, p2), max(p1, p2)
+        rest = rest[: range_match.start()] + " " + rest[range_match.end() :]
+    else:
+        max_match = re.search(
+            r"(?:<=|<|max\.?|bis)\s*(\d+(?:[.,]\d+)?)\s*(?:€|eur)?", rest, re.IGNORECASE
+        )
+        if max_match:
+            max_price = parse_price_number(max_match.group(1))
+            rest = rest[: max_match.start()] + " " + rest[max_match.end() :]
+
+        min_match = re.search(
+            r"(?:>=|>|min\.?|ab)\s*(\d+(?:[.,]\d+)?)\s*(?:€|eur)?", rest, re.IGNORECASE
+        )
+        if min_match:
+            min_price = parse_price_number(min_match.group(1))
+            rest = rest[: min_match.start()] + " " + rest[min_match.end() :]
+
+    keyword = re.sub(r"\s+", " ", rest).strip()
+    if not keyword:
+        return None
+
+    query_params: list[tuple[str, str]] = [
+        ("keyword", keyword),
+        ("sort", "1"),
+        ("rows", "30"),
+    ]
+    if min_price is not None:
+        query_params.append(("PRICE_FROM", str(int(min_price))))
+    if max_price is not None:
+        query_params.append(("PRICE_TO", str(int(max_price))))
+
+    search_url = f"{BASE_SEARCH_URL}?{urllib.parse.urlencode(query_params)}"
+    label_full = re.sub(r"\s+", " ", cleaned)
+    label = label_full if len(label_full) <= 50 else label_full[:47] + "..."
+
+    return {
+        "raw": cleaned,
+        "norm_key": norm_key,
+        "label": label,
+        "search_url": search_url,
+        "excludes": excludes,
+        "min_price": min_price,
+        "max_price": max_price,
+    }
+
+
+def _first(attrs: dict[str, list], key: str, default: str = "") -> str:
+    vals = attrs.get(key) or []
+    return str(vals[0]).strip() if vals else default
+
+
+def fetch_willhaben_ads(query: dict) -> tuple[int, list[dict]]:
+    """Lädt Willhaben-Suchseite und extrahiert Inserate aus __NEXT_DATA__."""
+    req = urllib.request.Request(query["search_url"], headers=HTTP_HEADERS)
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        html = resp.read().decode("utf-8", errors="replace")
+
+    match = re.search(
+        r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html, re.S
+    )
+    if not match:
+        raise RuntimeError("Willhaben __NEXT_DATA__ nicht gefunden (mögliche Blockade).")
+
+    data = json.loads(match.group(1))
+    sr = data.get("props", {}).get("pageProps", {}).get("searchResult")
+    if not isinstance(sr, dict):
+        raise RuntimeError("searchResult in __NEXT_DATA__ fehlt.")
+
+    rows_found = int(sr.get("rowsFound") or 0)
+    raw_ads = sr.get("advertSummaryList", {}).get("advertSummary", []) or []
+
+    excludes: list[str] = query.get("excludes") or []
+    min_price: float | None = query.get("min_price")
+    max_price: float | None = query.get("max_price")
+
+    ads: list[dict] = []
+    for ad in raw_ads:
+        ad_id = str(ad.get("id") or "").strip()
+        if not ad_id:
+            continue
+
+        attrs = {
+            item["name"]: item.get("values") or []
+            for item in (ad.get("attributes", {}).get("attribute") or [])
+            if item.get("name")
+        }
+
+        title = _first(attrs, "HEADING") or str(ad.get("description") or "").strip() or "Inserat"
+        body = _first(attrs, "BODY_DYN")
+
+        price_raw = _first(attrs, "PRICE/AMOUNT")
+        price_num = parse_price_number(price_raw) if price_raw else None
+        price_display = _first(attrs, "PRICE_FOR_DISPLAY")
+        if not price_display:
+            if price_num is not None:
+                price_display = f"€ {int(price_num)}" if price_num.is_integer() else f"€ {price_num:.2f}"
+            else:
+                price_display = "Preis a. A."
+
+        postcode = _first(attrs, "POSTCODE")
+        loc = _first(attrs, "LOCATION")
+        if postcode and loc:
+            location = loc if loc.startswith(postcode) else f"{postcode} {loc}"
+        else:
+            location = loc or postcode or "Österreich"
+
+        seo_url = _first(attrs, "SEO_URL").lstrip("/")
+        ad_url = f"https://www.willhaben.at/iad/{seo_url}" if seo_url else query["search_url"]
+
+        image = _first(attrs, "MMO")
+        if image and not image.startswith("http"):
+            image = f"https://cache.willhaben.at/mmo/{image.lstrip('/')}"
+
+        published = _first(attrs, "PUBLISHED_String")
+
+        # Client-Filter: Ausschlusswörter & Preisgrenzen
+        if excludes:
+            haystack = f"{title} {body}".lower()
+            if any(ex in haystack for ex in excludes):
+                continue
+
+        if price_num is not None:
+            if max_price is not None and price_num > max_price:
+                continue
+            if min_price is not None and price_num < min_price:
+                continue
+
+        ads.append(
+            {
+                "id": ad_id,
+                "title": title,
+                "price_display": price_display,
+                "price_num": price_num,
+                "location": location,
+                "url": ad_url,
+                "image": image,
+                "published": published,
+            }
+        )
+
+    return rows_found, ads
+
+
+def load_state(state_file: Path) -> dict:
+    """Lädt seen_ads.json oder gibt eine leere Struktur zurück."""
+    if not state_file.exists():
+        return {"queries": {}, "recent_new": []}
+    try:
+        data = json.loads(state_file.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data.setdefault("queries", {})
+            data.setdefault("recent_new", [])
+            return data
+    except (OSError, json.JSONDecodeError):
+        pass
+    return {"queries": {}, "recent_new": []}
+
+
+def save_state(state_file: Path, state: dict) -> None:
+    """Speichert den State atomar in seen_ads.json."""
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp_file = state_file.with_suffix(".tmp")
+    tmp_file.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp_file.replace(state_file)
+
+
+def prune_old_queries(state: dict, now_utc: datetime) -> None:
+    """Entfernt Suchaufträge aus dem State, die länger als 14 Tage ungenutzt sind."""
+    cutoff = now_utc - timedelta(days=QUERY_TTL_DAYS)
+    queries = state.get("queries", {})
+    to_delete = []
+    for key, entry in queries.items():
+        ts_raw = entry.get("last_used")
+        if not ts_raw:
+            continue
+        try:
+            ts = datetime.fromisoformat(ts_raw)
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            if ts < cutoff:
+                to_delete.append(key)
+        except ValueError:
+            pass
+    for key in to_delete:
+        queries.pop(key, None)
+
+
+def send_notifications(
+    cfg: dict[str, str], query: dict, new_ads: list[dict], notify_on_single: bool = True
+) -> None:
+    """Sendet Rich-Push-Benachrichtigungen für neue Treffer über Home Assistant."""
+    if not new_ads:
+        return
+    service_path = f"services/{cfg['NOTIFY_SERVICE'].lstrip('/')}"
+    label = query["label"]
+
+    if len(new_ads) <= 3 and notify_on_single:
+        for ad in new_ads:
+            data_block = {
+                "url": ad["url"],
+                "clickAction": ad["url"],
+                "ttl": 0,
+                "priority": "high",
+                "importance": "high",
+                "channel": "Willhaben",
+                "group": "willhaben_watcher",
+                "tag": f"willhaben_{ad['id']}",
+            }
+            if ad.get("image"):
+                data_block["image"] = ad["image"]
+
+            payload = {
+                "title": f"Willhaben: {label}",
+                "message": f"{ad['title']}\n{ad['price_display']} · {ad['location']}",
+                "data": data_block,
+            }
+            ha_request(cfg["HA_BASE_URL"], cfg["HA_TOKEN"], service_path, payload=payload)
+        return
+
+    # Bündeln bei > 3 Treffern in einem Lauf
+    lines = [f"• {ad['title']} ({ad['price_display']})" for ad in new_ads[:3]]
+    if len(new_ads) > 3:
+        lines.append(f"… und {len(new_ads) - 3} weitere")
+    first_img = next((ad["image"] for ad in new_ads if ad.get("image")), "")
+    data_block = {
+        "url": query["search_url"],
+        "clickAction": query["search_url"],
+        "ttl": 0,
+        "priority": "high",
+        "importance": "high",
+        "channel": "Willhaben",
+        "group": "willhaben_watcher",
+        "tag": f"willhaben_batch_{abs(hash(query['norm_key'])) % 100000}",
+    }
+    if first_img:
+        data_block["image"] = first_img
+
+    payload = {
+        "title": f"Willhaben: {len(new_ads)} neue Treffer ({label})",
+        "message": "\n".join(lines),
+        "data": data_block,
+    }
+    ha_request(cfg["HA_BASE_URL"], cfg["HA_TOKEN"], service_path, payload=payload)
+
+
+def update_ha_sensor(
+    cfg: dict[str, str],
+    state_text: str,
+    last_check: str,
+    active_count: int,
+    searches: list[dict],
+    recent_new: list[dict],
+) -> None:
+    """Aktualisiert sensor.willhaben_watcher in Home Assistant."""
+    payload = {
+        "state": state_text,
+        "attributes": {
+            "friendly_name": "Willhaben-Watcher",
+            "icon": "mdi:tag-search-outline",
+            "last_check": last_check,
+            "active_count": active_count,
+            "searches": searches,
+            "recent_new": recent_new[:MAX_RECENT_NEW],
+        },
+    }
+    ha_request(
+        cfg["HA_BASE_URL"],
+        cfg["HA_TOKEN"],
+        "states/sensor.willhaben_watcher",
+        payload=payload,
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Flexibler Willhaben-Watcher")
+    parser.add_argument(
+        "--state-file",
+        type=Path,
+        default=Path(__file__).with_name("seen_ads.json"),
+        help="Pfad zur JSON-Datei für gesehene Inserate",
+    )
+    parser.add_argument(
+        "--notify-on-init",
+        action="store_true",
+        help="Auch bei erstmaliger Suche sofort Benachrichtigungen senden",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Nur testen/ausgeben, keinen State schreiben, keinen Sensor/Push senden",
+    )
+    args = parser.parse_args()
+
+    rotate_log(Path(__file__).with_name("watcher.log"))
+
+    lock_fp = LOCK_PATH.open("w")
+    try:
+        fcntl.flock(lock_fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("Willhaben-Watcher läuft bereits (Lock aktiv).")
+        return 0
+
+    cfg = load_config()
+    if not cfg.get("HA_TOKEN"):
+        print("Fehler: HA_TOKEN fehlt in .env oder Umgebung.", file=sys.stderr)
+        return 1
+
+    now_local = datetime.now()
+    now_utc = datetime.now(timezone.utc)
+    last_check_str = now_local.strftime("%d.%m.%Y %H:%M")
+
+    state = load_state(args.state_file)
+    prune_old_queries(state, now_utc)
+
+    active_state = ha_request(
+        cfg["HA_BASE_URL"], cfg["HA_TOKEN"], "states/input_boolean.willhaben_watcher_aktiv"
+    ).get("state", "off")
+
+    if active_state != "on":
+        print("Willhaben-Watcher ist in HA pausiert.")
+        if not args.dry_run:
+            update_ha_sensor(
+                cfg,
+                "Pausiert",
+                last_check_str,
+                0,
+                [],
+                state.get("recent_new", []),
+            )
+        return 0
+
+    parsed_slots: list[tuple[int, dict]] = []
+    for slot in range(1, 6):
+        raw_val = ha_request(
+            cfg["HA_BASE_URL"], cfg["HA_TOKEN"], f"states/input_text.willhaben_suche_{slot}"
+        ).get("state", "")
+        parsed = parse_query(raw_val)
+        if parsed:
+            parsed_slots.append((slot, parsed))
+
+    if not parsed_slots:
+        print("Keine aktiven Willhaben-Suchaufträge eingetragen.")
+        if not args.dry_run:
+            update_ha_sensor(
+                cfg,
+                "Keine Suchen",
+                last_check_str,
+                0,
+                [],
+                state.get("recent_new", []),
+            )
+        return 0
+
+    searches_attr: list[dict] = []
+    errors = 0
+
+    for idx, (slot, query) in enumerate(parsed_slots):
+        if idx > 0:
+            time.sleep(1.5)
+
+        norm_key = query["norm_key"]
+        try:
+            rows_found, ads = fetch_willhaben_ads(query)
+        except Exception as exc:
+            errors += 1
+            print(f"[Slot {slot}] Fehler bei '{query['label']}': {exc}", file=sys.stderr)
+            searches_attr.append(
+                {
+                    "slot": slot,
+                    "label": query["label"],
+                    "query": query["raw"],
+                    "search_url": query["search_url"],
+                    "total_found": 0,
+                    "new_count": 0,
+                    "status": f"Fehler: {exc}",
+                    "top_ads": [],
+                }
+            )
+            continue
+
+        current_ids = [ad["id"] for ad in ads]
+        seen_entry = state["queries"].get(norm_key)
+
+        if seen_entry is None:
+            # Erst-Initialisierung (Baseline): speichert auch [] bei 0 Treffern!
+            new_ads = ads if args.notify_on_init else []
+            updated_ids = current_ids[:MAX_SEEN_IDS]
+            status_text = "Initialisiert" if not args.notify_on_init else f"{len(new_ads)} neu (Init)"
+            print(
+                f"[Slot {slot}] '{query['label']}' initialisiert "
+                f"({len(ads)} gefilterte Treffer, {rows_found} gesamt)."
+            )
+        else:
+            seen_list = list(seen_entry.get("seen_ids") or [])
+            seen_set = set(seen_list)
+            new_ads = [ad for ad in ads if ad["id"] not in seen_set]
+            new_ids = [ad["id"] for ad in new_ads]
+            merged_ids = new_ids + [i for i in seen_list if i not in set(new_ids)]
+            updated_ids = merged_ids[:MAX_SEEN_IDS]
+            status_text = f"{len(new_ads)} neu" if new_ads else "Keine neuen Inserate"
+            print(
+                f"[Slot {slot}] '{query['label']}': {status_text} "
+                f"({len(ads)} aktiv / {rows_found} gesamt)."
+            )
+
+        if args.dry_run:
+            for ad in ads[:5]:
+                print(
+                    f"  - {ad['title']} | {ad['price_display']} | {ad['location']} | {ad['url']}"
+                )
+        else:
+            if new_ads:
+                send_notifications(cfg, query, new_ads)
+                for ad in reversed(new_ads):
+                    state["recent_new"].insert(
+                        0,
+                        {
+                            "found_at": last_check_str,
+                            "search_label": query["label"],
+                            "title": ad["title"],
+                            "price": ad["price_display"],
+                            "location": ad["location"],
+                            "url": ad["url"],
+                        },
+                    )
+                state["recent_new"] = state["recent_new"][:MAX_RECENT_NEW]
+
+            state["queries"][norm_key] = {
+                "seen_ids": updated_ids,
+                "last_used": now_utc.isoformat(timespec="seconds"),
+            }
+
+        top_ads = [
+            {
+                "title": ad["title"],
+                "price": ad["price_display"],
+                "location": ad["location"],
+                "url": ad["url"],
+                "published": ad["published"],
+            }
+            for ad in ads[:3]
+        ]
+
+        searches_attr.append(
+            {
+                "slot": slot,
+                "label": query["label"],
+                "query": query["raw"],
+                "search_url": query["search_url"],
+                "total_found": rows_found,
+                "new_count": len(new_ads),
+                "status": status_text,
+                "top_ads": top_ads,
+            }
+        )
+
+    if not args.dry_run:
+        save_state(args.state_file, state)
+        if errors == len(parsed_slots):
+            sensor_state = "Fehler"
+        else:
+            sensor_state = f"{len(parsed_slots)} aktiv"
+        update_ha_sensor(
+            cfg,
+            sensor_state,
+            last_check_str,
+            len(parsed_slots),
+            searches_attr,
+            state.get("recent_new", []),
+        )
+
+    return 1 if errors == len(parsed_slots) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

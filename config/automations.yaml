@@ -70,6 +70,15 @@
   - condition: numeric_state
     entity_id: sensor.wettersensor_temperature
     below: 24
+  - condition: state
+    entity_id: input_boolean.schnee_am_dach
+    state: 'off'
+  - condition: numeric_state
+    entity_id: sensor.wettersensor_temperature
+    above: 1
+  - condition: state
+    entity_id: input_boolean.velux_sommermodus
+    state: 'off'
   actions:
   - action: scene.turn_on
     metadata: {}
@@ -156,7 +165,7 @@
   - delay:
       hours: 0
       minutes: 0
-      seconds: 10
+      seconds: 20
       milliseconds: 0
   - action: switch.turn_on
     metadata: {}
@@ -165,7 +174,7 @@
       entity_id: switch.licht_tischlampe_fernseher
   - delay:
       hours: 0
-      minutes: 1
+      minutes: 2
       seconds: 0
       milliseconds: 0
   - action: homeassistant.reload_config_entry
@@ -561,8 +570,8 @@
     data: {}
   mode: single
 - id: '1749033246202'
-  alias: Klima AN
-  description: ''
+  alias: Klima Auto Kühlen (> 24 °C)
+  description: Aktiviert Kühlen auf 24 °C tagsüber ab > 24 °C Außentemperatur.
   triggers:
   - entity_id:
     - sensor.wettersensor_temperature
@@ -572,7 +581,16 @@
       seconds: 0
     above: 24
     trigger: numeric_state
-  conditions: []
+  - trigger: sun
+    event: sunrise
+    offset: 0
+  conditions:
+  - condition: numeric_state
+    entity_id: sensor.wettersensor_temperature
+    above: 24
+  - condition: sun
+    after: sunrise
+    before: sunset
   actions:
   - action: climate.set_temperature
     target:
@@ -580,77 +598,34 @@
       - climate.kinderzimmer_2
       - climate.schlafzimmer_2
     data:
+      temperature: 24
       hvac_mode: cool
   mode: single
 - id: '1750610595132'
   alias: Klima Aus Sunset
-  description: ''
-  trigger:
-  - platform: sun
+  description: Schaltet Daikin-Klimas bei Sonnenuntergang nur dann aus, wenn sie im Kühlbetrieb laufen.
+  triggers:
+  - trigger: sun
     event: sunset
     offset: 0
-  condition: []
-  action:
-  - action: climate.turn_off
-    target:
-      entity_id:
-      - climate.kinderzimmer_2
-      - climate.schlafzimmer_2
-    data: {}
-  mode: single
-- id: '1759220569774'
-  alias: Klima Schlafzimmer An
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_boolean.schlafzimmer_klima_an
-    to: 'on'
   conditions: []
   actions:
-  - action: climate.set_temperature
-    metadata: {}
-    data:
-      temperature: 20
-      hvac_mode: cool
-    target:
+  - if:
+    - condition: state
       entity_id: climate.schlafzimmer_2
-  mode: single
-- id: '1759220613828'
-  alias: Klima Schlafzimmer Aus
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_boolean.schlafzimmer_klima_an
-    to: 'off'
-  conditions: []
-  actions:
-  - action: climate.set_temperature
-    metadata: {}
-    data:
-      temperature: 20
-      hvac_mode: 'off'
-    target:
-      entity_id: climate.schlafzimmer_2
-  mode: single
-- id: '1759220637309'
-  alias: Klima Kinderzimmer Aus
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_boolean.schlafzimmer_klima_an
-    to: 'off'
-  conditions: []
-  actions:
-  - action: climate.set_temperature
-    metadata: {}
-    data:
-      temperature: 20
-      hvac_mode: 'off'
-    target:
+      state: cool
+    then:
+    - action: climate.turn_off
+      target:
+        entity_id: climate.schlafzimmer_2
+  - if:
+    - condition: state
       entity_id: climate.kinderzimmer_2
+      state: cool
+    then:
+    - action: climate.turn_off
+      target:
+        entity_id: climate.kinderzimmer_2
   mode: single
 - id: '1760784462331'
   alias: Aroma An 7 Uhr
@@ -1204,20 +1179,6 @@
     target:
       entity_id: media_player.phoniebox_phoniebox_radio
   mode: single
-- id: '1771573781036'
-  alias: Auto close
-  description: ''
-  triggers:
-  - trigger: time_pattern
-    minutes: /3
-  conditions: []
-  actions:
-  - action: cover.close_cover
-    metadata: {}
-    data: {}
-    target:
-      entity_id: cover.windfang
-  mode: single
 - id: '1774028816795'
   alias: Elektrozaun AN
   description: ''
@@ -1384,38 +1345,6 @@
     target:
       entity_id: switch.elektrozaun_mittlere_koppel
   mode: single
-- id: '1774693193049'
-  alias: Willhaben Web Scraper Notification
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - sensor.web_scrape
-    from: null
-  conditions: []
-  actions:
-  - action: notify.mobile_app_karl_s_s26
-    metadata: {}
-    data:
-      message: WILLHABEN HOM
-      data:
-        clickAction: /lovelace/0
-        url: /lovelace/0
-  mode: single
-- id: '1774693659536'
-  alias: willhaben web scraper 5min intervall
-  description: ''
-  triggers:
-  - trigger: time_pattern
-    minutes: /5
-  conditions: []
-  actions:
-  - action: homeassistant.update_entity
-    metadata: {}
-    data:
-      entity_id:
-      - sensor.web_scrape
-  mode: single
 - id: '1780849447234'
   alias: Schwimmer 24h Warnung
   description: Alarm bei Schwimmer >60s aktiv und beide Pumpen aus (Wiederholung nach
@@ -1487,27 +1416,6 @@
           minutes: 0
           seconds: 0
   mode: single
-- id: '1782738358011'
-  alias: Klima An
-  description: ''
-  triggers:
-  - trigger: sun
-    event: sunrise
-    offset: 0
-  conditions:
-  - condition: numeric_state
-    entity_id: sensor.wettersensor_temperature
-    above: 24
-  actions:
-  - action: climate.set_temperature
-    target:
-      entity_id:
-      - climate.kinderzimmer_2
-      - climate.schlafzimmer_2
-    data:
-      temperature: 24
-      hvac_mode: cool
-  mode: single
 - id: '1785833624760'
   alias: Schwimmer Benachrichtigung Einschaltdauer
   description: ''
@@ -1562,8 +1470,8 @@
     domain: switch
   mode: single
 - id: '1786819760681'
-  alias: Lüften Zu unter 12
-  description: Schließt alle 3 Dachfenster bei Außentemperatur < 12°C
+  alias: Lüften Sommer Zu bei Kälte
+  description: Schließt alle 3 Dachfenster im Sommermodus leise (ohne Verriegeln) unter 12 °C außen oder 20 °C innen.
   triggers:
   - trigger: numeric_state
     entity_id:
@@ -1573,66 +1481,58 @@
       minutes: 10
       seconds: 0
     below: 12
+  - trigger: numeric_state
+    entity_id:
+    - sensor.wz_thermostat_temperature
+    for:
+      hours: 0
+      minutes: 10
+      seconds: 0
+    below: 20
   conditions:
-  - condition: or
-    conditions:
-    - condition: state
-      entity_id: cover.windfang
-      state: open
-    - condition: state
-      entity_id: cover.links
-      state: open
-    - condition: state
-      entity_id: cover.rechts
-      state: open
+  - condition: state
+    entity_id: input_boolean.velux_sommermodus
+    state: 'on'
+  - condition: template
+    value_template: >-
+      {{ ([
+        state_attr('cover.windfang', 'current_position') | int(0),
+        state_attr('cover.links', 'current_position') | int(0),
+        state_attr('cover.rechts', 'current_position') | int(0)
+      ] | max) > 18 }}
   actions:
-  - action: cover.set_cover_position
+  - action: script.turn_on
     target:
-      entity_id:
-      - cover.windfang
-      - cover.links
-      - cover.rechts
-    data:
-      position: 16
+      entity_id: script.velux_leise_zu
   mode: single
 - id: '1786820530463'
   alias: Lüften Sommer Zu Morgen
-  description: Schließt alle 3 Dachfenster morgens um 06:30 unter 20°C
+  description: Schließt alle 3 Dachfenster im Sommermodus morgens um 06:30 unter 20 °C leise (ohne Verriegeln).
   triggers:
   - trigger: time
     at: 06:30:00
   conditions:
+  - condition: state
+    entity_id: input_boolean.velux_sommermodus
+    state: 'on'
   - condition: numeric_state
     entity_id: sensor.wettersensor_temperature
     below: 20
-  - condition: or
-    conditions:
-    - condition: state
-      entity_id: cover.windfang
-      state: open
-    - condition: state
-      entity_id: cover.links
-      state: open
-    - condition: state
-      entity_id: cover.rechts
-      state: open
+  - condition: template
+    value_template: >-
+      {{ ([
+        state_attr('cover.windfang', 'current_position') | int(0),
+        state_attr('cover.links', 'current_position') | int(0),
+        state_attr('cover.rechts', 'current_position') | int(0)
+      ] | max) > 18 }}
   actions:
-  - action: cover.set_cover_position
+  - action: script.turn_on
     target:
-      entity_id: cover.windfang
-    data:
-      position: 15
-  - action: cover.set_cover_position
-    target:
-      entity_id:
-      - cover.links
-      - cover.rechts
-    data:
-      position: 16
+      entity_id: script.velux_leise_zu
   mode: single
 - id: '1786820826792'
-  alias: Lüften Sommer Zu über 24
-  description: ''
+  alias: Lüften Sommer Zu bei Hitze
+  description: Schließt und verriegelt alle 3 Dachfenster im Sommermodus tagsüber ab > 23 °C oder wenn es draußen wärmer als drinnen wird.
   triggers:
   - trigger: numeric_state
     entity_id:
@@ -1641,14 +1541,37 @@
       hours: 0
       minutes: 10
       seconds: 0
-    above: 24
-  conditions: []
+    above: 23
+  - trigger: template
+    value_template: >-
+      {{ states('sensor.wettersensor_temperature') not in ['unknown', 'unavailable', 'none']
+         and (states('sensor.wettersensor_temperature') | float) >= (states('sensor.wz_thermostat_temperature') | float(22)) }}
+    for:
+      hours: 0
+      minutes: 10
+      seconds: 0
+  conditions:
+  - condition: state
+    entity_id: input_boolean.velux_sommermodus
+    state: 'on'
+  - condition: time
+    after: '06:00:00'
+    before: '19:30:00'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: cover.windfang
+      state: open
+    - condition: state
+      entity_id: cover.links
+      state: open
+    - condition: state
+      entity_id: cover.rechts
+      state: open
   actions:
   - action: scene.turn_on
-    metadata: {}
     target:
       entity_id: scene.klf_200_gateway_alle_zu
-    data: {}
   mode: single
 - id: '1787810994162'
   alias: Warnung Tiefkühler
@@ -3312,7 +3235,7 @@
     entity_id: switch.licht_tischlampe_fernseher
     to: 'off'
     for:
-      seconds: 25
+      seconds: 40
   actions:
   - delay:
       seconds: 5
@@ -3985,3 +3908,317 @@
               clickAction: /energie-laden/ev5
               url: /energie-laden/ev5
               tag: ev5_auto_lock
+- id: '202612070003'
+  alias: Vorzimmer OG Taster & BWM Abend-Pause
+  description: Kurzer Tastendruck am Vorzimmer-OG-Taster schaltet die Hue-Lampe manuell ein/aus. Beim Ausschalten zwischen 19:00 und 05:00 Uhr wird der BWM bis 05:00 Uhr pausiert. Um 05:00 Uhr werden beide OG-BWMs automatisch wieder aktiviert.
+  mode: queued
+  max: 5
+  triggers:
+  - trigger: mqtt
+    topic: stat/Licht_Vorzimmer_OG/RESULT
+    value_template: '{{ value_json.get(''Switch1'', {}).get(''Action'') }}'
+    payload: TOGGLE
+    id: vorzimmer_short_press
+  - trigger: time
+    at: '05:00:00'
+    id: morning_reset
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: vorzimmer_short_press
+      - condition: state
+        entity_id: light.vorzimmer_og
+        state: 'off'
+      sequence:
+      - if:
+        - condition: time
+          after: '21:00:00'
+          before: '05:00:00'
+        then:
+        - action: scene.turn_on
+          target:
+            entity_id: scene.vorzimmer_og_nachtlicht
+        else:
+        - action: scene.turn_on
+          target:
+            entity_id: scene.vorzimmer_og_hell
+      - if:
+        - condition: state
+          entity_id: switch.bwm_vorzimmer_og_bewegungssensor_aktiviert
+          state: 'off'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.bwm_vorzimmer_og_bewegungssensor_aktiviert
+    - conditions:
+      - condition: trigger
+        id: vorzimmer_short_press
+      - condition: state
+        entity_id: light.vorzimmer_og
+        state: 'on'
+      sequence:
+      - action: light.turn_off
+        target:
+          entity_id: light.vorzimmer_og
+      - if:
+        - condition: time
+          after: '19:00:00'
+          before: '05:00:00'
+        then:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.bwm_vorzimmer_og_bewegungssensor_aktiviert
+    - conditions:
+      - condition: trigger
+        id: morning_reset
+      sequence:
+      - if:
+        - condition: state
+          entity_id: switch.bwm_vorzimmer_og_bewegungssensor_aktiviert
+          state: 'off'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.bwm_vorzimmer_og_bewegungssensor_aktiviert
+      - if:
+        - condition: state
+          entity_id: switch.wc_oben_bwm_bewegungssensor_aktiviert
+          state: 'off'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.wc_oben_bwm_bewegungssensor_aktiviert
+- id: '202612070004'
+  alias: WC Oben Schalter BWM Abend-Pause
+  description: Pausiert den WC-Oben-BWM bis 05:00 Uhr, wenn zwischen 19:00 und 05:00 Uhr die Aus-Taste (Taste 4) am Hue Dimmer Switch gedrückt wird. Ein-Taste (Taste 1) reaktiviert den BWM sofort.
+  mode: queued
+  max: 5
+  triggers:
+  - trigger: state
+    entity_id: event.wc_og_schalter_button_4
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    id: wc_off_press
+  - trigger: state
+    entity_id: event.wc_og_schalter_button_1
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    id: wc_on_press
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: wc_off_press
+      - condition: template
+        value_template: '{{ trigger.to_state.attributes.get(''event_type'') == ''initial_press'' }}'
+      - condition: time
+        after: '19:00:00'
+        before: '05:00:00'
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.wc_oben_bwm_bewegungssensor_aktiviert
+    - conditions:
+      - condition: trigger
+        id: wc_on_press
+      - condition: template
+        value_template: '{{ trigger.to_state.attributes.get(''event_type'') == ''initial_press'' }}'
+      - condition: state
+        entity_id: switch.wc_oben_bwm_bewegungssensor_aktiviert
+        state: 'off'
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.wc_oben_bwm_bewegungssensor_aktiviert
+- id: '202612080001'
+  alias: Velux Schnee-Schutz (Auto-Sperre)
+  description: Aktiviert Schnee-am-Dach-Sperre automatisch bei Schnee/Schneeregen oder Niederschlag unter 2 °C.
+  mode: single
+  triggers:
+  - trigger: state
+    entity_id: weather.forecast_home
+    to:
+    - snowy
+    - snowy-rainy
+  - trigger: state
+    entity_id:
+    - binary_sensor.wettersensor_raining
+    - binary_sensor.windfang_regensensor
+    - binary_sensor.links_regensensor
+    - binary_sensor.rechts_regensensor
+    to: 'on'
+  - trigger: state
+    entity_id: weather.forecast_home
+    to: rainy
+  conditions:
+  - condition: state
+    entity_id: input_boolean.schnee_am_dach
+    state: 'off'
+  - condition: template
+    value_template: >-
+      {% set ws = states('sensor.wettersensor_temperature') %}
+      {% set temp = ws | float if ws not in ['unknown', 'unavailable', 'none'] else (state_attr('weather.forecast_home', 'temperature') | float(99)) %}
+      {{ states('weather.forecast_home') in ['snowy', 'snowy-rainy'] or temp <= 2.0 }}
+  actions:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.schnee_am_dach
+  - action: notify.mobile_app_karl_s_s26
+    data:
+      message: "❄️ Schnee-Schutz aktiv: Velux-Lüften automatisch gesperrt (Wetter/Frost erkannt)."
+- id: '202612080002'
+  alias: Velux Schnee-Schutz (Auto-Freigabe bei PV-Dach oder Tauwetter)
+  description: Hebt Schnee-am-Dach-Sperre automatisch auf bei 30 Min PV >= 1,5 kW am Hausdach oder 6h > 5 °C.
+  mode: single
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.solarnet_ks_pv_leistung
+    above: 1500
+    for:
+      minutes: 30
+  - trigger: template
+    value_template: >-
+      {% set ws = states('sensor.wettersensor_temperature') %}
+      {% set temp = ws | float if ws not in ['unknown', 'unavailable', 'none'] else (state_attr('weather.forecast_home', 'temperature') | float(0)) %}
+      {{ temp > 5.0 }}
+    for:
+      hours: 6
+  conditions:
+  - condition: state
+    entity_id: input_boolean.schnee_am_dach
+    state: 'on'
+  - condition: template
+    value_template: "{{ states('weather.forecast_home') not in ['snowy', 'snowy-rainy'] }}"
+  - condition: template
+    value_template: >-
+      {% set ws = states('sensor.wettersensor_temperature') %}
+      {% set temp = ws | float if ws not in ['unknown', 'unavailable', 'none'] else (state_attr('weather.forecast_home', 'temperature') | float(0)) %}
+      {{ temp >= 1.0 }}
+  actions:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.schnee_am_dach
+  - action: notify.mobile_app_karl_s_s26
+    data:
+      message: "☀️ Dach wieder schneefrei (PV-Ertrag/Tauwetter) – Velux-Lüften entsperrt."
+- id: '202612080003'
+  alias: Velux Sommer-Nachtkühlung (Abends Öffnen)
+  description: Öffnet alle 3 Dachfenster ab 20:00 Uhr bei Sommermodus, wenn es draußen kühler als drinnen, trocken und windruhig ist.
+  mode: single
+  triggers:
+  - trigger: time
+    at: '20:00:00'
+  - trigger: time_pattern
+    minutes: '/15'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.velux_sommermodus
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.schnee_am_dach
+    state: 'off'
+  - condition: time
+    after: '20:00:00'
+    before: '04:00:00'
+  - condition: state
+    entity_id: binary_sensor.wettersensor_raining
+    state: 'off'
+  - condition: state
+    entity_id: binary_sensor.wettersensor_storm
+    state: 'off'
+  - condition: template
+    value_template: >-
+      {{ not is_state('binary_sensor.windfang_regensensor', 'on')
+         and not is_state('binary_sensor.links_regensensor', 'on')
+         and not is_state('binary_sensor.rechts_regensensor', 'on') }}
+  - condition: template
+    value_template: >-
+      {% set ws = states('sensor.wettersensor_windspeed') %}
+      {% set wind = ws | float if ws not in ['unknown', 'unavailable', 'none'] else (state_attr('weather.forecast_home', 'wind_speed') | float(0)) %}
+      {{ wind < 30 }}
+  - condition: template
+    value_template: >-
+      {% set wt = states('sensor.wettersensor_temperature') %}
+      {% set out_t = wt | float if wt not in ['unknown', 'unavailable', 'none'] else (state_attr('weather.forecast_home', 'temperature') | float(99)) %}
+      {% set in_t = states('sensor.wz_thermostat_temperature') | float(22) %}
+      {{ out_t >= 12.5 and in_t >= 21.5 and out_t < (in_t - 1.0) }}
+  - condition: template
+    value_template: >-
+      {{ ([
+        state_attr('cover.windfang', 'current_position') | int(0),
+        state_attr('cover.links', 'current_position') | int(0),
+        state_attr('cover.rechts', 'current_position') | int(0)
+      ] | max) <= 20 }}
+  actions:
+  - action: scene.turn_on
+    target:
+      entity_id: scene.klf_200_gateway_sommer_auf
+- id: '202612080004'
+  alias: Velux Sturmschutz (2-stufig, leise)
+  description: Fährt offene Dachfenster bei >30 km/h auf Sturm-Spalt und bei >45 km/h oder Sturmalarm leise zu (ohne Verriegeln).
+  mode: single
+  triggers:
+  - id: boeig
+    trigger: numeric_state
+    entity_id: sensor.wettersensor_windspeed
+    above: 30
+    for:
+      minutes: 2
+  - id: sturm_wind
+    trigger: numeric_state
+    entity_id: sensor.wettersensor_windspeed
+    above: 45
+    for:
+      seconds: 30
+  - id: sturm_flag
+    trigger: state
+    entity_id: binary_sensor.wettersensor_storm
+    to: 'on'
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id:
+        - sturm_wind
+        - sturm_flag
+      - condition: template
+        value_template: >-
+          {{ ([
+            state_attr('cover.windfang', 'current_position') | int(0),
+            state_attr('cover.links', 'current_position') | int(0),
+            state_attr('cover.rechts', 'current_position') | int(0)
+          ] | max) > 18 }}
+      sequence:
+      - action: script.turn_on
+        target:
+          entity_id: script.velux_leise_zu
+      - action: notify.mobile_app_karl_s_s26
+        data:
+          message: "💨 Sturm erkannt – Dachfenster leise geschlossen (ohne Verriegeln)."
+    - conditions:
+      - condition: trigger
+        id: boeig
+      - condition: template
+        value_template: >-
+          {{ ([
+            state_attr('cover.windfang', 'current_position') | int(0),
+            state_attr('cover.links', 'current_position') | int(0),
+            state_attr('cover.rechts', 'current_position') | int(0)
+          ] | max) > 40 }}
+      sequence:
+      - action: scene.turn_on
+        target:
+          entity_id: scene.klf_200_gateway_sturm_auf
+      - action: notify.mobile_app_karl_s_s26
+        data:
+          message: "🌬️ Starker Wind (>30 km/h) – Dachfenster auf Sturm-Spalt gefahren."

@@ -7,22 +7,33 @@ alle_aus:
   alias: Alle Aus
   description: ''
 luften_15min:
-  alias: Lüften 15min
+  alias: Lüften
+  icon: mdi:window-open-variant
+  mode: single
   sequence:
-  - action: scene.turn_on
-    metadata: {}
-    target:
-      entity_id: scene.sommer_auf
-  - delay:
-      hours: 0
-      minutes: 15
-      seconds: 0
-      milliseconds: 0
-  - action: scene.turn_on
-    metadata: {}
-    target:
-      entity_id: scene.alle_zu
-  description: ''
+  - if:
+    - condition: state
+      entity_id: input_boolean.schnee_am_dach
+      state: 'on'
+    then:
+    - action: tts.speak
+      target:
+        entity_id: tts.google_translate_en_com
+      data:
+        cache: false
+        media_player_entity_id: media_player.wohnzimmer_box
+        language: de
+        message: Lüften ist gesperrt, es liegt noch Schnee am Dach.
+    else:
+    - action: scene.turn_on
+      target:
+        entity_id: scene.klf_200_gateway_sommer_auf
+    - delay:
+        minutes: 15
+    - action: scene.turn_on
+      target:
+        entity_id: scene.klf_200_gateway_alle_zu
+  description: Öffnet Dachfenster für 15 Min (blockiert automatisch wenn Schnee am Dach).
 robi_links_vor:
   sequence:
   - action: button.press
@@ -299,3 +310,92 @@ ev5_vorheizen_22c:
   - action: input_boolean.toggle
     target:
       entity_id: input_boolean.ev5_vorheizen_22c
+energie_status:
+  alias: Energie Status
+  icon: mdi:solar-power-variant
+  mode: single
+  fields:
+    target_player:
+      description: Ziel-Lautsprecher für die Ansage
+      default: media_player.wohnzimmer_box
+  sequence:
+  - variables:
+      pv_w: "{{ states('sensor.schoderleh_pv_leistung_gesamt') | float(0) | round(0) | int }}"
+      pv_kw: "{{ (pv_w / 1000) | round(1) | string | replace('.', ',') }}"
+      verbr_kw: "{{ ((states('sensor.schoderleh_gesamtverbrauch') | float(0)) / 1000) | round(1) | string | replace('.', ',') }}"
+      ks_soc: "{{ states('sensor.reserva_ks_ladezustand') | float(0) | round(0) | int }}"
+      gs_soc: "{{ states('sensor.byd_battery_box_gs_ladezustand') | float(0) | round(0) | int }}"
+      ev5_soc: "{{ states('sensor.ev5_ladestand_ev_batterie') | float(0) | round(0) | int }}"
+      pv_text: "{{ 'P V liefert aktuell ' ~ pv_kw ~ ' Kilowatt' if pv_w >= 100 else 'P V liefert aktuell keinen Strom' }}"
+  - action: tts.speak
+    target:
+      entity_id: tts.google_translate_en_com
+    data:
+      cache: false
+      media_player_entity_id: "{{ target_player | default('media_player.wohnzimmer_box') }}"
+      language: de
+      message: "{{ pv_text }}, Gesamtverbrauch {{ verbr_kw }} Kilowatt. Speicher Haus bei {{ ks_soc }} Prozent, Hof bei {{ gs_soc }} Prozent. Der Kia steht bei {{ ev5_soc }} Prozent."
+brunnen_status:
+  alias: Brunnen Status
+  icon: mdi:water-well
+  mode: single
+  fields:
+    target_player:
+      description: Ziel-Lautsprecher für die Ansage
+      default: media_player.wohnzimmer_box
+  sequence:
+  - variables:
+      zisterne: "{{ states('sensor.pegelstand_zisterne_api') | float(0) | round(0) | int }}"
+      gartenwasser: "{{ states('sensor.pegelstand_gartenwasser_api') | float(0) | round(0) | int }}"
+      schwimmer_on: "{{ is_state('binary_sensor.schalter_schwimmer_24v_input_0', 'on') }}"
+      schwimmer_txt: "{{ 'ein' if schwimmer_on else 'aus' }}"
+      sek: "{{ (as_timestamp(now()) - as_timestamp(states.binary_sensor.schalter_schwimmer_24v_input_0.last_changed)) | int(0) }}"
+      tage: "{{ sek // 86400 }}"
+      std: "{{ (sek % 86400) // 3600 }}"
+      minuten: "{{ (sek % 3600) // 60 }}"
+      dauer_txt: >-
+        {% set parts = [] %}
+        {% if tage > 0 %}{% set parts = parts + [tage ~ (' Tag' if tage == 1 else ' Tagen')] %}{% endif %}
+        {% if std > 0 %}{% set parts = parts + [std ~ (' Stunde' if std == 1 else ' Stunden')] %}{% endif %}
+        {% if minuten > 0 or parts | length == 0 %}{% set parts = parts + [minuten ~ (' Minute' if minuten == 1 else ' Minuten')] %}{% endif %}
+        {{ parts | join(' und ') }}
+  - action: tts.speak
+    target:
+      entity_id: tts.google_translate_en_com
+    data:
+      cache: false
+      media_player_entity_id: "{{ target_player | default('media_player.wohnzimmer_box') }}"
+      language: de
+      message: "Zisterne steht bei {{ zisterne }} Prozent, Gartenwasser bei {{ gartenwasser }} Prozent. Der Schwimmerschalter ist aktuell {{ schwimmer_txt }}, seit {{ dauer_txt }}."
+velux_leise_zu:
+  alias: Velux Leise Zu (ohne Verriegeln)
+  icon: mdi:window-closed-variant
+  mode: single
+  sequence:
+  - if:
+    - condition: template
+      value_template: "{{ (state_attr('cover.windfang', 'current_position') | int(0)) > 18 }}"
+    then:
+    - action: cover.set_cover_position
+      target:
+        entity_id: cover.windfang
+      data:
+        position: 15
+  - if:
+    - condition: template
+      value_template: "{{ (state_attr('cover.links', 'current_position') | int(0)) > 18 }}"
+    then:
+    - action: cover.set_cover_position
+      target:
+        entity_id: cover.links
+      data:
+        position: 16
+  - if:
+    - condition: template
+      value_template: "{{ (state_attr('cover.rechts', 'current_position') | int(0)) > 18 }}"
+    then:
+    - action: cover.set_cover_position
+      target:
+        entity_id: cover.rechts
+      data:
+        position: 16

@@ -10,8 +10,11 @@ automation: !include automations.yaml
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
+wake_on_lan:
 
 homeassistant:
+  internal_url: "http://192.168.1.250:8123"
+  external_url: "https://home.karl-mai.at"
   auth_providers:
     - type: homeassistant
     - type: trusted_networks
@@ -190,6 +193,262 @@ shell_command:
   fronius_ks_battery_charge: "python3 /config/scripts/fronius_eeg_battery.py --ip 172.17.0.146 --watts {{ watts | int(0) }}"
 
 template:
+  - switch:
+      - name: "go-e KS Laden"
+        unique_id: goe_ks_laden_toggle
+        icon: mdi:ev-station
+        state: "{{ not is_state('input_select.goe_ks_lademodus', 'Aus') }}"
+        turn_on:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.goe_ks_lademodus
+            data:
+              option: "Sofort (Max)"
+        turn_off:
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.goe_ks_lademodus
+            data:
+              option: "Aus"
+
+      - name: "Fernseher Wohnzimmer"
+        unique_id: google_home_tv_frame_49
+        default_entity_id: switch.fernseher_wohnzimmer
+        icon: mdi:television
+        state: "{{ is_state('media_player.the_frame_49', 'on') }}"
+        turn_on:
+          - if:
+              - condition: template
+                value_template: "{{ not is_state('media_player.the_frame_49', 'on') }}"
+            then:
+              - action: wake_on_lan.send_magic_packet
+                data:
+                  mac: "70:2a:d5:a6:fe:66"
+              - action: remote.send_command
+                target:
+                  entity_id: remote.the_frame_49
+                data:
+                  command: KEY_POWER
+                continue_on_error: true
+        turn_off:
+          - if:
+              - condition: template
+                value_template: "{{ is_state('media_player.the_frame_49', 'on') }}"
+            then:
+              - action: remote.send_command
+                target:
+                  entity_id: remote.the_frame_49
+                data:
+                  command: KEY_POWER
+                continue_on_error: true
+
+      - name: "Fernseher Schlafzimmer"
+        unique_id: google_home_tv_frame_43
+        default_entity_id: switch.fernseher_schlafzimmer
+        icon: mdi:television
+        state: "{{ is_state('media_player.the_frame_43', 'on') }}"
+        turn_on:
+          - if:
+              - condition: template
+                value_template: "{{ not is_state('media_player.the_frame_43', 'on') }}"
+            then:
+              - action: wake_on_lan.send_magic_packet
+                data:
+                  mac: "d0:d0:03:a6:09:d2"
+              - action: remote.send_command
+                target:
+                  entity_id: remote.the_frame_43
+                data:
+                  command: KEY_POWER
+                continue_on_error: true
+        turn_off:
+          - if:
+              - condition: template
+                value_template: "{{ is_state('media_player.the_frame_43', 'on') }}"
+            then:
+              - action: remote.send_command
+                target:
+                  entity_id: remote.the_frame_43
+                data:
+                  command: KEY_POWER
+                continue_on_error: true
+
+      - name: "Frame 32"
+        unique_id: google_home_tv_frame_32
+        default_entity_id: switch.frame_32_smart
+        icon: mdi:television
+        state: "{{ is_state('media_player.the_frame_32', 'on') }}"
+        turn_on:
+          - if:
+              - condition: template
+                value_template: "{{ not is_state('media_player.the_frame_32', 'on') }}"
+            then:
+              - action: wake_on_lan.send_magic_packet
+                data:
+                  mac: "68:72:c3:ed:a9:6e"
+              - action: remote.send_command
+                target:
+                  entity_id: remote.the_frame_32
+                data:
+                  command: KEY_POWER
+                continue_on_error: true
+        turn_off:
+          - if:
+              - condition: template
+                value_template: "{{ is_state('media_player.the_frame_32', 'on') }}"
+            then:
+              - action: remote.send_command
+                target:
+                  entity_id: remote.the_frame_32
+                data:
+                  command: KEY_POWER
+                continue_on_error: true
+
+  - light:
+      - name: "Küche"
+        unique_id: google_home_light_kuche
+        default_entity_id: light.kuche_smart
+        state: "{{ is_state('light.kuche_5', 'on') }}"
+        level: "{{ state_attr('light.kuche', 'brightness') | int(255) if is_state('light.kuche_5', 'on') else 0 }}"
+        turn_on:
+          - action: light.turn_on
+            target:
+              entity_id: light.kuche_5
+          - if:
+              - condition: state
+                entity_id: light.kuche
+                state: "off"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.kuche
+        turn_off:
+          - action: light.turn_off
+            target:
+              entity_id: light.kuche_5
+        set_level:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ brightness | int(0) == 0 }}"
+                sequence:
+                  - action: light.turn_off
+                    target:
+                      entity_id: light.kuche_5
+            default:
+              - if:
+                  - condition: template
+                    value_template: "{{ not is_state('light.kuche_5', 'on') }}"
+                then:
+                  - action: light.turn_on
+                    target:
+                      entity_id: light.kuche_5
+                  - wait_template: "{{ states('light.kuche') not in ['unavailable', 'unknown'] }}"
+                    timeout: "00:00:08"
+                    continue_on_timeout: true
+                  - delay: "00:00:01"
+              - action: light.turn_on
+                target:
+                  entity_id: light.kuche
+                data:
+                  brightness: "{{ brightness }}"
+
+      - name: "Kinderzimmer"
+        unique_id: google_home_light_kinderzimmer
+        default_entity_id: light.kinderzimmer_smart
+        state: "{{ is_state('light.licht_kinderzimmer', 'on') }}"
+        level: "{{ state_attr('light.kinderzimmer', 'brightness') | int(255) if is_state('light.licht_kinderzimmer', 'on') else 0 }}"
+        turn_on:
+          - action: light.turn_on
+            target:
+              entity_id: light.licht_kinderzimmer
+          - if:
+              - condition: state
+                entity_id: light.kinderzimmer
+                state: "off"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.kinderzimmer
+        turn_off:
+          - action: light.turn_off
+            target:
+              entity_id: light.licht_kinderzimmer
+        set_level:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ brightness | int(0) == 0 }}"
+                sequence:
+                  - action: light.turn_off
+                    target:
+                      entity_id: light.licht_kinderzimmer
+            default:
+              - if:
+                  - condition: template
+                    value_template: "{{ not is_state('light.licht_kinderzimmer', 'on') }}"
+                then:
+                  - action: light.turn_on
+                    target:
+                      entity_id: light.licht_kinderzimmer
+                  - wait_template: "{{ states('light.kinderzimmer') not in ['unavailable', 'unknown'] }}"
+                    timeout: "00:00:08"
+                    continue_on_timeout: true
+                  - delay: "00:00:01"
+              - action: light.turn_on
+                target:
+                  entity_id: light.kinderzimmer
+                data:
+                  brightness: "{{ brightness }}"
+
+      - name: "Couchtisch"
+        unique_id: google_home_light_couchtisch
+        default_entity_id: light.couchtisch_smart
+        state: "{{ is_state('light.couchtisch', 'on') }}"
+        level: "{{ state_attr('light.licht_couchtisch_shelly', 'brightness') | int(255) if is_state('light.couchtisch', 'on') else 0 }}"
+        turn_on:
+          - action: light.turn_on
+            target:
+              entity_id: light.couchtisch
+          - if:
+              - condition: state
+                entity_id: light.licht_couchtisch_shelly
+                state: "off"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.licht_couchtisch_shelly
+        turn_off:
+          - action: light.turn_off
+            target:
+              entity_id: light.couchtisch
+        set_level:
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ brightness | int(0) == 0 }}"
+                sequence:
+                  - action: light.turn_off
+                    target:
+                      entity_id: light.couchtisch
+            default:
+              - if:
+                  - condition: template
+                    value_template: "{{ not is_state('light.couchtisch', 'on') }}"
+                then:
+                  - action: light.turn_on
+                    target:
+                      entity_id: light.couchtisch
+                  - wait_template: "{{ states('light.licht_couchtisch_shelly') not in ['unavailable', 'unknown'] }}"
+                    timeout: "00:00:12"
+                    continue_on_timeout: true
+                  - delay: "00:00:01"
+              - action: light.turn_on
+                target:
+                  entity_id: light.licht_couchtisch_shelly
+                data:
+                  brightness: "{{ brightness }}"
+
   - sensor:
       - name: "Gut Schoderleh PV-Leistung Gesamt"
         unique_id: gut_schoderleh_pv_leistung_gesamt
@@ -1123,6 +1382,15 @@ input_boolean:
     name: "Retro-Fotobox Push-Alarme (Event-Betrieb)"
     initial: true
     icon: mdi:camera-reticle
+  schnee_am_dach:
+    name: "Schnee am Dach"
+    icon: mdi:snowflake-alert
+  velux_sommermodus:
+    name: "Sommer-Nachtkühlung"
+    icon: mdi:weather-night-partly-cloudy
+  willhaben_watcher_aktiv:
+    name: "Willhaben-Watcher aktiv"
+    icon: mdi:tag-search-outline
 
 input_text:
   goe_ks_saved_psm:
@@ -1133,3 +1401,64 @@ input_text:
     name: "go-e GS Gespeicherter Phasenmodus"
     max: 4
     icon: mdi:content-save-cog
+  willhaben_suche_1:
+    name: "Willhaben Suche 1"
+    max: 255
+    icon: mdi:magnify
+  willhaben_suche_2:
+    name: "Willhaben Suche 2"
+    max: 255
+    icon: mdi:magnify
+  willhaben_suche_3:
+    name: "Willhaben Suche 3"
+    max: 255
+    icon: mdi:magnify
+  willhaben_suche_4:
+    name: "Willhaben Suche 4"
+    max: 255
+    icon: mdi:magnify
+  willhaben_suche_5:
+    name: "Willhaben Suche 5"
+    max: 255
+    icon: mdi:magnify
+
+light:
+  - platform: group
+    name: "Außenlicht"
+    unique_id: google_home_group_aussenlicht
+    entities:
+      - light.licht_terrasse
+      - light.licht_parkplatz
+
+  - platform: group
+    name: "Erdgeschoss"
+    unique_id: google_home_group_erdgeschoss
+    entities:
+      - light.kuche_smart
+      - light.esstisch
+      - light.couchtisch_smart
+      - light.licht_stiege
+
+  - platform: group
+    name: "Obergeschoss"
+    unique_id: google_home_group_obergeschoss
+    entities:
+      - light.kinderzimmer_smart
+      - light.kinderzimmer_leselampe
+      - light.tasmota
+      - light.bettlampe_karl
+      - light.bettlampe_lisa
+      - light.licht_kleiderschrank
+      - light.licht_badezimmer
+      - light.toilette
+      - light.licht_vorzimmer_og
+      - light.licht_stiege
+
+cover:
+  - platform: group
+    name: "Dachfenster"
+    unique_id: google_home_group_dachfenster
+    entities:
+      - cover.windfang
+      - cover.links
+      - cover.rechts
