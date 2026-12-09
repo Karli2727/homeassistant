@@ -1451,7 +1451,7 @@ light:
       - light.licht_kleiderschrank
       - light.licht_badezimmer
       - light.toilette
-      - light.licht_vorzimmer_og
+      - light.vorzimmer_og
       - light.licht_stiege
 
 cover:
