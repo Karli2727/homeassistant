@@ -48,7 +48,10 @@ Ausführliche technische Details zu allen Knoten, Subnetzen und Diensten siehe [
 ---
 
 ## 2. Aktueller Status Home Assistant
-* **Integrationen:** Alle Config-Entries & `2.300+` Entities aktiv (inkl. neu eingebundener nativer **`Homematic(IP) Local` (`CCU-Gut`)** über `ER605 #1` NAT-Port-Forwarding `:40000` mit `521` Entitäten; XML-API REST-Sensoren bleiben als `_2`-Backup erhalten).
+* **Integrationen:** Alle Config-Entries & `2.380+` Entities aktiv:
+  * **`Homematic(IP) Local` (`CCU-Gut`):** über `ER605 #1` NAT-Port-Forwarding `:40000` (`521` Entitäten; XML-API REST-Sensoren bleiben als `_2`-Backup erhalten).
+  * **Neu integriert (`14.12.2026`):** **`Synology DSM` (`192.168.1.210`, DS216se, `39` Entitäten)**, **`Starlink` (`192.168.100.1:9200`, `29` Entitäten)**, **`TP-Link Omada` (`Omada-Klein-Schoderleh` `192.168.1.250:8043`, `13` Entitäten)** sowie **`Daikin`**-Titel oben auf `192.168.1.105` / `192.168.1.106` nachgezogen. *(Offen bei Bedarf: `Omada-Unten` `172.17.0.154:8043`, falls Web-UI-Login abweichend vom Device-Passwort gewünscht; `Reolink`-Kameras später optional).*
+  * **Badezimmer → Heizstrahler Long-Press:** läuft autark direkt als Tasmota `Rule1` auf `Licht-Badezimmer` (`192.168.1.175`, `on switch1#state=3 do publish cmnd/Schalter_Heizstrahler/POWER 2 endon`, `SwitchMode1 6`, `SetOption32 4`) + 15-Min.-Auto-OFF-Schutzautomation (`1729162630408`) in `automations.yaml`.
 * **`health_check.py` Fix:** `.129` `Funk-Repeater Brunnen` (`CCU2GW0001`) prüft jetzt primär den CCU3-`CONNECTED`-Status statt roher Pharos-TCP-Probes → `hm_lgw_brunnen_status = ONLINE`.
 * **Wasser-Monatsanalyse & 5-Jahres-Historie (`14.12.2026`):**
   * `1.366` historische CCU3-Pegelpunkte (`11.12.2021–25.11.2025`, `QEQ1647200` + `TEQ0415957`) nahtlos in `sensor.pegelstand_zisterne_api` (`home-assistant_v2.db`, `10.349+` LTS-Zeilen) importiert.
@@ -77,7 +80,7 @@ Ausführliche technische Details zu allen Knoten, Subnetzen und Diensten siehe [
    * `RETRO-FOTOBOX` (`172.17.0.55`) bleibt vorerst auf Deco `Gut Schoderleh` (innen kein Outdoor-EAP-Empfang); `Schalter-3D-Drucker-Licht` (`172.17.0.238`) war offline.
 5. **WLAN- & Abschluss-Aufgaben oben:**
    * Dach-`EAP225` (PoE/Kabel) prüfen; ggf. 3× Deco-PL oben durch Omada-APs ersetzen und `Deco-PL` statt `Deco E4R` unten einsetzen.
-   * Nach Ablauf der 2h-DHCP-Leases oben (bzw. nach optionalem Kurz-Reboot von `ER605 #1` + Decos) prüfen: Geräte auf den neuen Cluster-IPs (`.121–.194`, `Shelly-Router-Oben` → `.80`, `ER605 #1` WAN → `.102` – danach `.175` aus ACL entfernen); sobald Daikin (`.239/.240` → `.105/.106`) und Aroma-Diffuser (`.139` → `.110`) neue Leases gezogen haben, die 3 statischen HA-Config-Entries nachziehen; veraltete `fritz`/`fritzbox`-HA-Integration entfernen.
+   * Nach Ablauf der 2h-DHCP-Leases oben (bzw. nach optionalem Kurz-Reboot von `ER605 #1` + Decos) prüfen: Geräte auf den neuen Cluster-IPs (`.121–.194`, `Shelly-Router-Oben` → `.80`, `ER605 #1` WAN → `.102` – danach `.175` aus ACL entfernen); `Daikin` `.105/.106` Titel bereits nachgezogen, noch offen: `Smart-Aroma-Diffuser` (`.139` → `.110`) prüfen und veraltete `fritz`/`fritzbox`-HA-Integration entfernen.
    * Vollständiges Passwort- & Übergabe-Handbuch (inkl. Helmuth-Teil für `172.17.0.0/24`) liegt lokal unter `C:\Repos\_secrets\NETZWERK_HANDBUCH_SCHODERLEH.md`.
 
 ---
