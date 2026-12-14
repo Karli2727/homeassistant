@@ -1,0 +1,97 @@
+ip,mac,name,reserve,note
+172.17.0.1,50:e6:36:31:22:c1,fritz-box,no,Gateway/FRITZ!Box
+172.17.0.21,aa:aa:61:7b:e7:30,dev-21,no,random MAC
+172.17.0.22,c0:ee:fb:34:47:d3,android-ed904a2613acbba7,yes,
+172.17.0.28,e8:06:90:d3:1b:1c,HomGar-1B-1C,yes,
+172.17.0.29,60:a4:b7:eb:33:7c,deco-E4R-29,yes,
+172.17.0.30,ec:71:db:f4:3b:89,Reithalle,yes,seen=old
+172.17.0.32,d6:76:1e:69:90:f5,S20-von-Georgia,no,seen=old; random MAC
+172.17.0.37,e4:b3:23:35:2a:94,Shelly-Router-Unten,yes,Shelly AZ Plug Router
+172.17.0.39,6a:f2:ec:c5:79:27,Galaxy-Tab-S6-Lite,no,seen=old; random MAC
+172.17.0.51,14:7f:67:49:2e:4e,LGE-AC2-open,yes,seen=old
+172.17.0.53,44:cb:8b:84:68:3c,LGwebOSTV-53,yes,
+172.17.0.55,ec:b9:31:ae:f5:de,RETRO-FOTOBOX,yes,
+172.17.0.57,00:7c:2d:c2:fc:42,Samsung,yes,seen=old
+172.17.0.60,ac:b6:87:d0:06:c2,LGwebOSTV-60,yes,
+172.17.0.61,00:50:b6:d1:43:c8,DESKTOP-7GQ1AFH,yes,seen=old
+172.17.0.62,0e:8f:12:18:eb:07,S21-FE-al-utilizatorului-Mihai,no,seen=old; random MAC
+172.17.0.71,80:ee:73:43:cd:3a,pc-karl,yes,pc-karl LAN
+172.17.0.77,a0:ce:c8:77:21:eb,workhorse,no,moved_to_vlan50=192.168.50.77
+172.17.0.86,ec:b9:31:ae:ee:1e,pc-karl-wlan,no,umgezogen nach VLAN50 (192.168.50.71)
+172.17.0.92,54:2a:1b:5e:2a:8c,SonosZP-92,yes,
+172.17.0.96,80:e8:2c:7e:37:b6,Buero-Drucker,yes,
+172.17.0.97,00:13:ef:30:04:88,AP440-1,yes,seen=old
+172.17.0.98,18:2c:65:d9:21:06,Reolink-98,yes,seen=old
+172.17.0.99,d8:85:ac:16:34:54,Shelly-Pharos-Unten,yes,Shelly Plug S Gen3 Pharos
+172.17.0.101,e8:4f:25:ca:fa:8e,daikin-seminarraum,yes,
+172.17.0.102,e0:d3:62:8c:4e:70,Klein-Schoderleh-ER605-WAN,yes,CRITICAL - oberer Router WAN-IP
+172.17.0.103,80:d2:1d:cc:5e:fd,daikin-anni,yes,
+172.17.0.104,80:d2:1d:cc:50:c0,daikin-helmuth,yes,
+172.17.0.105,80:d2:1d:cc:61:23,daikin-georgie,yes,seen=old
+172.17.0.106,80:d2:1d:cc:a2:fb,daikin-buero,yes,
+172.17.0.107,ec:71:db:eb:20:1f,Eckkamera,yes,
+172.17.0.109,5e:f9:6e:cf:39:62,iPad-von-Helmuth-4,no,seen=old; random MAC
+172.17.0.110,d8:85:ac:1f:dc:34,shellyplugsg3-d885ac1fdc34,no,umgezogen nach VLAN50 (192.168.50.110)
+172.17.0.117,68:a4:0e:15:e1:48,siemens-geschirrspueler,yes,
+172.17.0.122,dc:a6:32:ab:64:76,Gut-Schoderleh-Raspberry-Pi,no,temp Pi 4 lease
+172.17.0.124,38:b4:d3:c0:16:1c,siemens-oven-383030390205006378,yes,
+172.17.0.126,ca:29:02:1b:5a:b0,3843e41e-91c1-45fe-ae66-a6a5df4961a3,no,seen=old; random MAC
+172.17.0.129,e2:62:79:f0:f6:bc,homematic-ccu2-lan-gateway,no,"seen=old; hinter Pharos-Bridge, MAC-Proxy, nicht reservierbar"
+172.17.0.130,b8:27:eb:93:d8:ea,homematicccu,yes,
+172.17.0.131,00:1a:22:12:aa:c8,homematicrf-langatewaystueberl,yes,
+172.17.0.132,00:1a:22:14:39:dd,homematicrf-langatewaygarage,yes,
+172.17.0.133,00:1a:22:0c:70:7a,homematicap3014f711a00003d,yes,
+172.17.0.139,00:31:92:be:8a:e6,Pharos-Pferde,yes,
+172.17.0.140,8c:86:dd:73:6e:82,Pharos-Buero-Unten,yes,
+172.17.0.141,8c:86:dd:73:6b:a8,Pharos-Klein-Schoderleh,yes,
+172.17.0.142,0c:ef:15:b6:77:5c,Pharos-Brunnen,yes,
+172.17.0.143,1c:3b:f3:56:5a:a4,eapgartenundteich,yes,
+172.17.0.144,e4:b3:23:36:02:90,Shelly-Starlink,yes,Shelly AZ Plug Starlink
+172.17.0.145,1c:3b:f3:56:58:ad,eapsattelkammer,yes,
+172.17.0.146,00:03:ac:43:1f:74,Fronius-Klein-Schoderleh,yes,
+172.17.0.147,00:03:ac:4f:10:42,froniusreithalle,yes,
+172.17.0.149,a8:03:2a:2d:86:b0,go-echarger-081320,yes,
+172.17.0.150,00:03:ac:39:16:0f,MaiInnermanzing,yes,seen=old
+172.17.0.153,70:4f:57:cb:cb:ec,AP-Heizaum-Stall,yes,
+172.17.0.154,dc:a6:32:ab:64:75,Gut-Pi4,yes,neuer Pi 4 (Omada+MQTT+Watchdogs)
+172.17.0.154,b8:27:eb:96:ac:be,Gut-Pi3-alt,no,retired (wird durch Gut-Pi4 ersetzt)
+172.17.0.155,e2:62:79:f0:f6:bc,Durchfluss-Brunnen-1-2,no,"hinter Pharos-Bridge, MAC-Proxy, nicht reservierbar"
+172.17.0.156,c0:cd:d6:49:6c:18,durchfluss-waschkueche,yes,
+172.17.0.157,84:1f:e8:f9:93:3c,durchfluss-heizraum,yes,
+172.17.0.158,c0:cd:d6:4a:5d:34,durchfluss-stall,yes,
+172.17.0.159,8c:94:df:bc:ea:3c,go-echarger-337853,yes,
+172.17.0.160,c4:3c:b0:06:01:fc,reolinkbubencam,yes,
+172.17.0.161,c4:3c:b0:05:f2:ea,Stallkamera-161,yes,
+172.17.0.162,c4:3c:b0:06:0b:46,Stallkamera-162,yes,
+172.17.0.163,c4:3c:b0:05:62:c4,Stallkamera-163,yes,
+172.17.0.164,ec:71:db:08:90:51,reolinkoutdoorstall,yes,
+172.17.0.165,ec:71:db:3e:9c:b2,dev-165,yes,
+172.17.0.166,ec:71:db:78:99:ad,dev-166,yes,
+172.17.0.167,50:d4:f7:97:00:ec,HS100,no,umgezogen nach VLAN50 (192.168.50.167)
+172.17.0.169,18:2c:65:c7:99:08,Reolink-169,yes,
+172.17.0.170,18:2c:65:c5:a6:d3,Reolink-170,yes,
+172.17.0.171,94:b3:f7:20:2b:da,Reolink-171,yes,seen=old
+172.17.0.173,e4:b3:23:33:eb:d4,Shelly-Pi-Unten,yes,manueller Not-Schalter vor Gut-Pi4 (kein Watchdog-Skript)
+172.17.0.179,e0:d3:62:8c:21:70,dev-179,yes,
+172.17.0.181,28:37:2f:24:95:18,Schalter-Pumpe-Gartenwasser,yes,
+172.17.0.182,98:f4:ab:f2:4b:8b,Schalter-Elektrozaun,yes,
+172.17.0.183,48:f6:ee:86:e5:24,Schalter-Elektrozaun-Mittlere-Koppel,yes,
+172.17.0.184,e2:62:79:f0:f6:bc,Zisterne-Box-Temperatur,no,"seen=old; hinter Pharos-Bridge, MAC-Proxy, nicht reservierbar"
+172.17.0.186,38:42:0b:9e:ee:a0,SonosZP-186,yes,
+172.17.0.187,54:2a:1b:5c:9a:ba,SonosZP-187,yes,
+172.17.0.188,78:20:51:83:75:22,EAP225-Outdoor-78-20-51-83-75-22,yes,
+172.17.0.201,10:27:f5:e8:5a:60,Deco-Werkstatt-Fritz,yes,
+172.17.0.202,10:27:f5:90:35:50,deco-buero-p9,yes,
+172.17.0.205,9c:53:22:79:ea:a8,Deco-Gaeste-teich,yes,
+172.17.0.206,9c:53:22:79:f8:98,Deco-Gaeste-Hof,yes,seen=old
+172.17.0.207,9c:53:22:79:f8:a0,Deco-Empore,yes,seen=old
+172.17.0.208,9c:53:22:79:f7:f8,deco-naehzimmer,yes,
+172.17.0.209,9c:53:22:79:f9:dc,Deco-Gaestewohnung,yes,
+172.17.0.210,60:a4:b7:eb:33:9c,Deco-Werkstatt,yes,
+172.17.0.211,50:e6:36:31:22:c1,dev-211,no,Gateway/FRITZ!Box
+172.17.0.212,30:de:4b:fd:f3:80,deco-E4R-212,yes,
+172.17.0.213,9c:53:22:79:f8:a8,deco-E4R-213,yes,
+172.17.0.232,9e:62:8e:0c:75:23,Karl-S22-Buero,no,random MAC
+172.17.0.233,e8:50:8b:26:d2:a4,Karl-S6-Buero,no,moved_to_vlan50=192.168.50.233
+172.17.0.235,0a:8f:c7:b2:1b:84,Karl-S26-Buero,no,seen=old; random MAC
+172.17.0.238,bc:dd:c2:77:71:77,Schalter-3D-Drucker-Licht-inter,yes,seen=old

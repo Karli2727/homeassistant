@@ -1,6 +1,6 @@
 # Home Assistant & Pi-Nexus Projekt-Status (Gut & Klein Schoderleh)
 
-Stand: 16.11.2026, 13:45 Uhr
+Stand: 13.12.2026, 19:40 Uhr
 
 ---
 
@@ -21,7 +21,16 @@ Ausführliche technische Details zu allen Knoten, Subnetzen und Diensten siehe [
   * Bare-Metal Klon: Täglich `@daily` via `rpi-clone` auf externe 64 GB MicroSD (`/dev/sda`)
   * Pi-Nexus Monitoring: Voll integriert in `health_check.py` & `server.py` (Tailscale, Cloudflare Web-Status & Backup-Gültigkeit)
 * **Gut-Schoderleh-Pi (`172.17.0.154`):**
-  * Mosquitto MQTT & Hof-Steuerung (SSH-Key `id_ed25519`)
+  * Pi 4 (4 GB, `DC-A6-32-AB-64-75`, `wlan0` disabled) aktiv im Technikraum; alter Pi 3 abgelöst
+  * Dienste: Docker `omada-controller` (v5.15, `healthy`), `mosquitto`, Watchdog-Cron (`pharos_watchdog.py`)
+* **Omada & Watchdog-Umbau (Gut & Klein Schoderleh):**
+  * **Omada Controller oben (`192.168.1.250:8043`, v5.15):** Produktiv mit **ER605 #1 (`192.168.1.1`, `E0-D3-62-8C-4E-6F`, FW `2.3.2`)** (`Default` `192.168.1.1/24`, DHCP-Pool **`.211–.249`**, IPv6 aus), **74** strikt geclusterte DHCP-Reservierungen aus [klein_schoderleh_192.csv](file:///C:/Repos/homeassistant/docs/network/klein_schoderleh_192.csv) eingespielt (`.210` Synology NAS als Fixpunkt vor DHCP-Pool, `.250` Pi-Zentrale mit deaktiviertem `wlan0`); WAN-MAC `E0-D3-62-8C-4E-70` unten auf `172.17.0.102` reserviert *(vorläufige Lease `.175` zusätzlich in `Klein-Schoderleh-WAN` ACL freigegeben)*
+  * **Omada Controller unten (`172.17.0.154:8043`, v5.15):** Produktiv mit **ER605 #2 (`172.17.0.1`, `E0-D3-62-8C-21-6F`, FW `2.3.2`)** (`Default` `172.17.0.0/24` + `VLAN50-Intern` `192.168.50.0/24`), 82 DHCP-Reservierungen eingespielt
+  * **Outdoor-EAPs adoptiert:** `.143` (`EAP110`, FW `5.1.2`, Kanal `11`), `.145` (`EAP110`, FW `5.1.2`, Kanal `1`), `.188` (`EAP225`, FW `5.1.11`, 2,4 GHz Kanal `6` / 5 GHz Kanal `40`)
+  * **VLAN 50 (`192.168.50.0/24`, SSID `GS-Intern`, sichtbar):** Gateway-ACL `PERMIT` ab `172.17.0.102/32` (oben) → VLAN 50, `DROP` ab `Default` (`172.17.0.0/24`) → VLAN 50; umgezogen: `workhorse` (`192.168.50.77`, `VLAN_ID=50` über `Ethernet 2`), `pc-karl` (`192.168.50.71`), `Shelly-3D-Drucker` (`192.168.50.110`), `OctoPi` (`192.168.50.237`); `Karl-S6-Buero` (`192.168.50.233`) & `Ventilator HS100` (`192.168.50.167`) vorreserviert
+  * **Watchdog-Shellys unten & oben:** Unten `172.17.0.99` (Pharos `.140`), `172.17.0.37` (Router `.1`), `172.17.0.144` (Starlink), `172.17.0.173` (`Shelly-Pi-Unten`); oben `192.168.1.80` (`Shelly-Router-Oben`), `192.168.1.81` (`Shelly-Pharos-Oben`), `192.168.1.82` (`Shelly-Pi-Oben`), `192.168.1.84` (`Schalter-Deco-Haupt`, Woox R4026 Tasmota mit `PowerOnState 1` als Übergang vor `Deco-PL-Haupt`) – alle in HA aktiv, `initial_state: on`, LEDs aus (beide Pi-Shellys ohne Auto-Off-Skript); `Schalter_Sternenhimmel` & `Schalter_Heizstrahler` per `SetOption57 1; Sleep 10` stabilisiert
+  * MQTT-Bridge (`cloudmqtt.conf`) auf strikte Hof-Whitelist umgestellt
+  * Watchdog-/Omada-Skripte unter [scripts/watchdogs/](file:///C:/Repos/homeassistant/scripts/watchdogs/) und [scripts/omada/](file:///C:/Repos/homeassistant/scripts/omada/)
 * **Synology NAS (`192.168.1.210`):**
   * 4 TB Speicherpool mit Freigaben `home`, `Onedrive`, `video`, `homes`, `PlexMediaServer`, `photo`, `music`, `NetBackup`
 * **Laufwerks-Zuordnung (Windows Host):**
@@ -51,11 +60,21 @@ Ausführliche technische Details zu allen Knoten, Subnetzen und Diensten siehe [
    * Langzeit-Plausibilität der Brunnen- und Pumpenstatistiken (LTS-Werte & Durchflussmengen) im Dashboard prüfen.
 3. **Netzwerk-Automatisierungen:**
    * Weiterer Ausbau der Automationen über Pi-Nexus und MQTT.
+4. **VLAN-50-Restarbeiten (unten, beim nächsten Vor-Ort-Termin):**
+   * Speedtest am `S26 Ultra` auf Kanal 11 (`.143`) gegenmessen; bei Bedarf `EAP225` (`.188`) ↔ `EAP110` (`.143`) inkl. Gigabit-PoE-Injektor tauschen bzw. `pc-karl` vorübergehend per LAN-Kabel anbinden.
+   * `Ventilator HS100` (`172.17.0.167` → `192.168.50.167`) per Kasa-App/Reset umhängen & HA-Config-Entry `01M1TZG795H9NZRY03YSQV2FR8` umstellen; `Karl-S6-Buero` (`192.168.50.233`) in `GS-Intern` verbinden; ggf. `GS-Intern` danach auf `hidden` setzen.
+   * `RETRO-FOTOBOX` (`172.17.0.55`) bleibt vorerst auf Deco `Gut Schoderleh` (innen kein Outdoor-EAP-Empfang); `Schalter-3D-Drucker-Licht` (`172.17.0.238`) war offline.
+5. **WLAN- & Abschluss-Aufgaben oben:**
+   * Dach-`EAP225` (PoE/Kabel) prüfen; ggf. 3× Deco-PL oben durch Omada-APs ersetzen und `Deco-PL` statt `Deco E4R` unten einsetzen.
+   * Nach Ablauf der 2h-DHCP-Leases oben (bzw. nach optionalem Kurz-Reboot von `ER605 #1` + Decos) prüfen: Geräte auf den neuen Cluster-IPs (`.121–.194`, `Shelly-Router-Oben` → `.80`, `ER605 #1` WAN → `.102` – danach `.175` aus ACL entfernen); sobald Daikin (`.239/.240` → `.105/.106`) und Aroma-Diffuser (`.139` → `.110`) neue Leases gezogen haben, die 3 statischen HA-Config-Entries nachziehen; veraltete `fritz`/`fritzbox`-HA-Integration entfernen.
+   * Vollständiges Passwort- & Übergabe-Handbuch (inkl. Helmuth-Teil für `172.17.0.0/24`) liegt lokal unter `C:\Repos\_secrets\NETZWERK_HANDBUCH_SCHODERLEH.md`.
 
 ---
 
 ## 4. Dokumentation & Historie
 * [docs/NETWORK_INFRASTRUCTURE.md](file:///C:/Repos/homeassistant/docs/NETWORK_INFRASTRUCTURE.md) – Detaillierte Netzwerktopologie, IPs, Ports und Dienste
+* [docs/GUT_ER605_GO_LIVE.md](file:///C:/Repos/homeassistant/docs/GUT_ER605_GO_LIVE.md) – Go-Live-Checkliste für ER605 #2 & Pi 4 unten (`172.17.0.x`)
+* [docs/network/gut_schoderleh_172.csv](file:///C:/Repos/homeassistant/docs/network/gut_schoderleh_172.csv) & [docs/network/klein_schoderleh_192.csv](file:///C:/Repos/homeassistant/docs/network/klein_schoderleh_192.csv) – Geräte-Inventuren & DHCP-Reservierungslisten
 * [docs/ATTERSEE_SETUP.md](file:///C:/Repos/homeassistant/docs/ATTERSEE_SETUP.md) – Attersee Infrastruktur, Backup-Stand & Vor-Ort Checkliste
 * [docs/CHAT_SESSION_TRANSFER.md](file:///C:/Repos/homeassistant/docs/CHAT_SESSION_TRANSFER.md) – Vollständiges Übergabeprotokoll aus der bisherigen Hauptsession
 * [docs/onleihe_watcher_chat_backup.md](file:///C:/Repos/homeassistant/docs/onleihe_watcher_chat_backup.md) – Onleihe-Watcher Projektstand

@@ -1,0 +1,76 @@
+ip,mac,name,reserve,note
+192.168.1.1,e0:d3:62:8c:4e:6f,ER605-Klein-Schoderleh,no,Gateway Omada ER605 v2
+192.168.1.2,5c:62:8b:d1:8a:2a,Deco-PL-Haupt,yes,AP Haupt EG (Uebergang bis Omada)
+192.168.1.3,5c:62:8b:d1:8d:12,Deco-PL-OG-Schlafzimmer,yes,AP OG (Uebergang bis Omada)
+192.168.1.4,5c:62:8b:d1:8a:24,Deco-PL-EG-Technik,yes,AP Technikraum (Uebergang bis Omada)
+192.168.1.25,ec:b5:fa:a7:8f:05,Hue-Bridge,yes,Philips Hue Bridge
+192.168.1.26,64:61:84:00:5e:49,VELUX-Bridge,yes,VELUX Bridge
+192.168.1.27,00:1a:22:12:cc:ed,HomematicIP-Bridge,yes,Homematic IP Access Point
+192.168.1.30,bc:83:85:1b:f4:9e,DESKTOP-HRT58M5,yes,Desktop PC
+192.168.1.31,28:2e:89:bc:1e:94,Laptop-Karl,yes,Laptop Karl
+192.168.1.32,80:19:34:6e:03:6b,laptop-cervantesgasse,yes,Laptop Cervantesgasse
+192.168.1.33,80:19:34:6d:49:71,BPA-DELL-KarlMai,yes,Laptop BPA Dell
+192.168.1.35,30:7b:c9:48:a5:be,Klein-Schoderleh-Drucker,yes,Xerox C235
+192.168.1.40,68:39:43:fb:04:bb,Kamera-Eingang,yes,Kamera Eingang
+192.168.1.45,38:c8:04:2a:1f:16,Babyphone,yes,Babyphone
+192.168.1.46,3c:7a:aa:85:0d:e0,Babyphone-Kinderzimmer,yes,Babyphone Kinderzimmer
+192.168.1.47,30:07:4d:5c:1f:1a,Galaxy-S8,yes,Galaxy S8
+192.168.1.51,c4:38:75:c2:17:9e,Sonos-1,yes,ex SonosZP-30
+192.168.1.52,54:2a:1b:59:d0:b4,Sonos-2,yes,ex SonosZP-40
+192.168.1.53,54:2a:1b:5a:25:bc,Sonos-3,yes,ex SonosZP-41
+192.168.1.54,94:9f:3e:cb:dd:05,Sonos-4,yes,ex SonosZP-42
+192.168.1.55,54:2a:1b:95:05:f4,Sonos-5,yes,ex SonosZP-44
+192.168.1.56,54:2a:1b:5b:14:34,Sonos-6,yes,ex SonosZP-109
+192.168.1.57,54:2a:1b:5b:13:f6,Sonos-7,yes,ex SonosZP-110
+192.168.1.61,68:72:c3:ed:a9:6e,The-Frame-32,yes,Samsung QE32LS03TBKXZG
+192.168.1.62,d0:d0:03:a6:09:d2,The-Frame-43,yes,Samsung QE43LS03RAUXZG
+192.168.1.63,70:2a:d5:a6:fe:66,The-Frame-49,yes,Samsung UE49LS03N
+192.168.1.64,b8:27:eb:4b:8c:c8,phoniebox-bett,yes,Phoniebox
+192.168.1.65,d8:8c:79:2d:b1:65,Nest-Hub-Kinderzimmer,yes,Google Nest Hub
+192.168.1.66,14:c1:4e:05:da:12,Google-Nest-Mini-Kinderzimmer,yes,Google Nest Mini
+192.168.1.67,48:d6:d5:8e:b1:fc,Google-Home-Mini-Badezimmer,yes,Google Home Mini
+192.168.1.68,20:df:b9:3f:d5:63,Google-Home-Mini-Wohnzimmer,yes,Google Home Mini
+192.168.1.70,84:57:33:a6:5f:37,XboxOne,yes,Xbox One
+192.168.1.71,58:2f:40:97:c6:b8,Nintendo-Switch,yes,Nintendo Switch
+192.168.1.80,e4:b3:23:2e:60:e8,Shelly-Router-Oben,yes,Shelly AZ Plug Gen3
+192.168.1.81,e4:b3:23:2c:ea:ac,Shelly-Pharos-Oben,yes,Shelly AZ Plug Gen3
+192.168.1.82,e4:b3:23:35:26:b4,Shelly-Pi-Oben,yes,Shelly AZ Plug Gen3
+192.168.1.84,dc:4f:22:e9:21:5a,Schalter-Deco-Haupt,yes,Woox R4026 Tasmota (Uebergang bis Omada PoE)
+192.168.1.85,44:1d:64:65:40:78,Shelly-Pro4PM-Pumpen,yes,Shelly Pro 4PM (Pumpe 1 & 2)
+192.168.1.86,80:f3:da:e5:cc:d4,Shelly-i4-Schwimmer,yes,Shelly Plus i4 (Schwimmer 24V)
+192.168.1.87,e4:b0:63:f1:b9:c0,Shelly-Pumpe-1-MAX,yes,Shelly 1 Gen3 (Pumpe 1 MAX)
+192.168.1.88,e4:b0:63:fe:f2:6c,Shelly-Pumpe-2-MAX,yes,Shelly 1 Gen3 (Pumpe 2 MAX)
+192.168.1.101,00:1d:63:d7:0d:26,Miele-001D63FFFED70D26,yes,Miele
+192.168.1.102,00:1d:63:d6:e0:58,Miele-001D63FFFED6E058,yes,Miele
+192.168.1.105,a0:cc:2b:d0:ce:13,Klima-Kinderzimmer,yes,Daikin Klima
+192.168.1.106,a0:cc:2b:d0:3a:84,Klima-Schlafzimmer,yes,Daikin Klima
+192.168.1.110,10:d5:61:8b:87:d0,Smart-Aroma-Diffuser,yes,LocalTuya
+192.168.1.111,a4:cf:12:df:65:38,WordClock,yes,WordClock ESP
+192.168.1.121,84:1f:e8:f9:9d:30,Durchfluss-1,yes,Tasmota Shelly Plus i4
+192.168.1.122,84:1f:e8:f9:8f:04,Durchfluss-2,yes,Tasmota Shelly Plus i4
+192.168.1.131,f4:cf:a2:02:f1:fc,Schalter-Velux,yes,Tasmota BlitzWolf SHP
+192.168.1.132,ec:fa:bc:50:88:03,Schalter-Geschirrspueler,yes,Tasmota Sonoff Pow R2
+192.168.1.133,a4:cf:12:df:63:8f,Schalter-Standheizung,yes,Tasmota Generic
+192.168.1.134,d8:f1:5b:e7:fd:3c,Schalter-Heizstrahler,yes,Tasmota Sonoff Basic
+192.168.1.135,c4:4f:33:b9:a0:9e,Schalter-Sternenhimmel,yes,Tasmota Gosund SP111
+192.168.1.136,d8:f1:5b:d5:6a:02,Schalter-Sonos-Beam,yes,Tasmota BlitzWolf SHP
+192.168.1.137,f4:cf:a2:01:ba:30,Schalter-Frame-32,yes,Tasmota Gosund SP111
+192.168.1.138,c8:2b:96:4f:86:b0,Schalter-Frame-43,yes,Tasmota BlitzWolf SHP
+192.168.1.151,98:f4:ab:f2:4b:85,Licht-Windfang,yes,Tasmota Shelly 1 (EG)
+192.168.1.152,98:f4:ab:f2:6a:52,Licht-Kueche,yes,Tasmota Shelly 1 (EG)
+192.168.1.153,98:f4:ab:f2:62:c5,Licht-Esstisch,yes,Tasmota Shelly 1 (EG)
+192.168.1.154,98:f4:ab:f3:31:7a,Licht-Couchtisch,yes,Tasmota Shelly 1 (EG)
+192.168.1.155,34:94:54:6f:00:03,Licht-Couchtisch-Vintage,yes,Tasmota Shelly Vintage (EG)
+192.168.1.156,98:f4:ab:f3:c5:4a,Licht-Technikraum,yes,Tasmota Shelly 1 (EG)
+192.168.1.157,98:f4:ab:f3:c4:c2,Licht-Stiege,yes,Tasmota Shelly 1 (EG/Stiege)
+192.168.1.171,34:94:54:73:95:4f,Licht-Vorzimmer-OG,yes,Tasmota Shelly 1 (OG)
+192.168.1.172,98:f4:ab:f2:65:d0,Licht-Schlafzimmer-1488,yes,Tasmota Shelly 1 (OG)
+192.168.1.173,f4:cf:a2:01:e3:4a,Licht-Kleiderschrank,yes,Tasmota Gosund SP111 (OG)
+192.168.1.174,bc:dd:c2:77:cf:fa,Licht-Kinderzimmer-4090,yes,Tasmota Shelly 1 (OG)
+192.168.1.175,98:f4:ab:f3:c0:96,Licht-Badezimmer,yes,Tasmota Shelly 1 (OG)
+192.168.1.191,98:f4:ab:f2:65:d5,Licht-Terrasse,yes,Tasmota Shelly 1 (Aussen)
+192.168.1.192,c8:2b:96:4f:c6:83,Licht-Gartenlicht,yes,Tasmota BlitzWolf SHP (Aussen)
+192.168.1.193,98:f4:ab:f2:62:53,Licht-Parkplatz,yes,Tasmota Shelly 1 (Aussen)
+192.168.1.194,98:f4:ab:f3:bf:5b,Licht-Bewegungsmelder,yes,Tasmota Shelly 1 (Aussen)
+192.168.1.210,00:11:32:90:3a:f6,Netzwerkplatte,yes,Synology NAS (Fixpunkt vor DHCP-Pool)
+192.168.1.250,dc:a6:32:5a:9c:f5,Raspberry-Pi-Zentrale,yes,HA + MQTT + Omada Controller
