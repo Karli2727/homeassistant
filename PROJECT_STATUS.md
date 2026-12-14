@@ -81,7 +81,7 @@ Ausführliche technische Details zu allen Knoten, Subnetzen und Diensten siehe [
    * `RETRO-FOTOBOX` (`172.17.0.55`) bleibt vorerst auf Deco `Gut Schoderleh` (innen kein Outdoor-EAP-Empfang); `Schalter-3D-Drucker-Licht` (`172.17.0.238`) war offline.
 5. **WLAN- & Abschluss-Aufgaben oben:**
    * Dach-`EAP225` (PoE/Kabel) prüfen; ggf. 3× Deco-PL oben durch Omada-APs ersetzen und `Deco-PL` statt `Deco E4R` unten einsetzen.
-   * Nach Ablauf der 2h-DHCP-Leases oben (bzw. nach optionalem Kurz-Reboot von `ER605 #1` + Decos) prüfen: Geräte auf den neuen Cluster-IPs (`.121–.194`, `Shelly-Router-Oben` → `.80`, `ER605 #1` WAN → `.102` – danach `.175` aus ACL entfernen); `Daikin` `.105/.106` Titel bereits nachgezogen, noch offen: `Smart-Aroma-Diffuser` (`.139` → `.110`) prüfen und veraltete `fritz`/`fritzbox`-HA-Integration entfernen.
+   * Nach Ablauf der 2h-DHCP-Leases oben (bzw. nach optionalem Kurz-Reboot von `ER605 #1` + Decos) prüfen: Geräte auf den neuen Cluster-IPs (`.121–.194`, `Shelly-Router-Oben` → `.80`, `ER605 #1` WAN → `.102` – danach `.175` aus ACL entfernen); `Daikin` `.105/.106`, `Shelly_i4_Schwimmer` (`.46` → `.86`) und `Shelly-Pumpe-1-MAX` (`.56` → `.87`) in HA bereits nachgezogen (`0` Shelly-Ausfälle); noch offen: `The Frame (32)` (`host .27` → `.61` prüfen), `Smart-Aroma-Diffuser` (`.98` → `.110` nach DHCP-Renew) und veraltete `fritz`/`fritzbox`-HA-Integration entfernen.
    * Vollständiges Passwort- & Übergabe-Handbuch (inkl. Helmuth-Teil für `172.17.0.0/24`) liegt lokal unter `C:\Repos\_secrets\NETZWERK_HANDBUCH_SCHODERLEH.md`.
 
 ---
