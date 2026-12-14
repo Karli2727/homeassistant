@@ -48,7 +48,11 @@ Ausführliche technische Details zu allen Knoten, Subnetzen und Diensten siehe [
 ---
 
 ## 2. Aktueller Status Home Assistant
-* **Integrationen:** Alle 102 Config-Entries & 2.280 Entities aktiv (HomematicIP, Tuya, Shelly, LocalTuya, Fritzbox, Sonos, Synology, Daikin, Hue etc.).
+* **Integrationen:** Alle Config-Entries & `2.300+` Entities aktiv (inkl. neu eingebundener nativer **`Homematic(IP) Local` (`CCU-Gut`)** über `ER605 #1` NAT-Port-Forwarding `:40000` mit `521` Entitäten; XML-API REST-Sensoren bleiben als `_2`-Backup erhalten).
+* **`health_check.py` Fix:** `.129` `Funk-Repeater Brunnen` (`CCU2GW0001`) prüft jetzt primär den CCU3-`CONNECTED`-Status statt roher Pharos-TCP-Probes → `hm_lgw_brunnen_status = ONLINE`.
+* **Wasser-Monatsanalyse & 5-Jahres-Historie (`14.12.2026`):**
+  * `1.366` historische CCU3-Pegelpunkte (`11.12.2021–25.11.2025`, `QEQ1647200` + `TEQ0415957`) nahtlos in `sensor.pegelstand_zisterne_api` (`home-assistant_v2.db`, `10.349+` LTS-Zeilen) importiert.
+  * `/home/pi/scripts/water_monthly_report.py` (15-Min.-Cron) kombiniert SQLite-LTS + GeoSphere Austria (`SPARTACUS 1 km` + `INCA 1 h`, `2021–2026`) + lokale `HmIP-SWO-PL` Wetterstation (`sensor.wasser_monatsanalyse`, inkl. nächtlichem Tränker-Leck-Wächter) und speist eine neue Vollbreite-Sektion ganz unten im `Wasser`-Dashboard (`lovelace.wasser`). Siehe [docs/WASSER_BILANZ_2021_2026.md](file:///C:/Repos/infra/homeassistant/docs/WASSER_BILANZ_2021_2026.md).
 * **Backups:** Tägliche Backups in `/home/pi/homeassistant/backups/`.
 * **Lokale Sicherungen:** In `/home/pi/homeassistant/` liegen `.bak_pumpfix`-Kopien von `automations.yaml`, `configuration.yaml` und `.storage/`.
 * **Onleihe 3.0 Watcher (`noe-book.onleihe.com`):**
