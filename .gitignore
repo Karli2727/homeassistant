@@ -25,3 +25,7 @@ config/__pycache__/
 # OS / Editor
 .DS_Store
 Thumbs.db
+
+# Chat-Transkripte (können sensible Daten enthalten)
+docs/*_transcript.jsonl
+docs/onleihe_watcher_transcript.jsonl

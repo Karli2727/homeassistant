@@ -1,6 +1,6 @@
 # Home Assistant & Pi-Nexus Projekt-Status (Gut & Klein Schoderleh)
 
-Stand: 13.12.2026, 19:40 Uhr
+Stand: 14.12.2026
 
 ---
 
@@ -50,6 +50,11 @@ Ausführliche technische Details zu allen Knoten, Subnetzen und Diensten siehe [
 * **Integrationen:** Alle 102 Config-Entries & 2.280 Entities aktiv (HomematicIP, Tuya, Shelly, LocalTuya, Fritzbox, Sonos, Synology, Daikin, Hue etc.).
 * **Backups:** Tägliche Backups in `/home/pi/homeassistant/backups/`.
 * **Lokale Sicherungen:** In `/home/pi/homeassistant/` liegen `.bak_pumpfix`-Kopien von `automations.yaml`, `configuration.yaml` und `.storage/`.
+* **Onleihe 3.0 Watcher (`noe-book.onleihe.com`):**
+  * **Pi-Deployment (`/home/pi/onleihe-watcher/`):** `onleihe_watcher.py` (reine Python-3-Standardbibliothek, anonymer Guest-Token über Onleihe 3.0 API), `seen_books.json` (12 initialisierte Titel), `watcher.log`.
+  * **Cronjob (aktiv, stündlich Minute 5):** `5 * * * * /usr/bin/python3 /home/pi/onleihe-watcher/onleihe_watcher.py --webhook-url http://127.0.0.1:8123/api/webhook/onleihe_neue_buecher >> /home/pi/onleihe-watcher/watcher.log 2>&1` (Läufe bis `14.12.2026 11:05` fehlerfrei protokolliert).
+  * **Home Assistant Automation:** `onleihe_neue_buecher` (`Onleihe: Neue Bücher benachrichtigen`) in `automations.yaml` aktiv auf `notify.mobile_app_karl_s_s26` (`clickAction: app://de.divibib.onleihe3`).
+  * **Repo-Dateien:** [onleihe-watcher/](file:///C:/Repos/infra/homeassistant/onleihe-watcher/) (`onleihe_watcher.py`, `ha_automation.yaml`, `README.md`) & [docs/onleihe_watcher_chat_backup.md](file:///C:/Repos/infra/homeassistant/docs/onleihe_watcher_chat_backup.md).
 
 ---
 
