@@ -42,8 +42,8 @@ Ausführliche technische Details zu allen Knoten, Subnetzen und Diensten siehe [
   * `R:` = `Retro-Fotobox` (Rclone SFTP)
   * `V:` = `\\192.168.1.210\video` (Synology Video- & Mediathek)
   * `Y:` = `\\192.168.1.210\home` (Synology Admin-Home)
-  * `Z:` = `Fritz!NAS` (`192.168.1.1`) – ausgebaut/stillgelegt (Check aus `health_check.py` entfernt)
-  * Autostart: `shell:startup\Rclone_Drives.lnk` -> `mount_silent.vbs` (komplett fensterlos)
+  * `Z:` = `Fritz!NAS` (`192.168.1.1`) – komplett aus Windows & Reconnect-Skripten entfernt
+  * Autostart & Reconnect: `shell:startup\Rclone_Drives.lnk` + Aufgabenplanung **`DriveReconnect`** (alle 5 Min. + Logon → `C:\Repos\infra\pc-cleanup\scripts\nas_reconnect.vbs` → `O:/V:/Y:` & `mount_drives.ps1` für `R:/L:/H:/I:` per `Win32_Process.Create`; alter `NAS-Reconnect`-Task auf Alt-Pfad `cleanup PC` deaktiviert)
 
 ---
 
