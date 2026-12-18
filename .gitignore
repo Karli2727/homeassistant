@@ -1,6 +1,7 @@
 # Home Assistant Secrets & .storage (Tokens/Auth niemals ins Git!)
 config/secrets.yaml
 secrets.yaml
+*.key
 .env
 **/.env
 config/.storage/

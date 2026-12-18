@@ -10,6 +10,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from gemini_curator import curate_books
+
 NEW_ARRIVALS_URL = "https://www.onleihe.com/wien/frontend/newMediaList,0-0-0-106-0-0-0-0-0-0-0.html"
 BASE_URL = "https://www.onleihe.com/wien/frontend/"
 
@@ -141,9 +143,14 @@ def format_arrivals_notification(new_items: list[dict]) -> dict:
     if count > 5:
         lines.append(f"... und {count - 5} weitere")
 
+    message = "\n".join(lines)
+    curation = curate_books(new_items, region_label="Onleihe Wien")
+    if curation:
+        message = f"{message}\n\n{curation}"
+
     return {
         "title": title,
-        "message": "\n".join(lines),
+        "message": message,
         "count": count,
         "url": NEW_ARRIVALS_URL,
         "items": new_items,

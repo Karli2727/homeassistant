@@ -8,6 +8,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from gemini_curator import curate_books
+
 ONLEIHE_ID = "696653369d468a92eb935de6"
 LIBRARY_ID = "696653369d468a92eb935de8"
 LOGIN_URL = "https://api.onleihe.de/user-application/v1/auth/login"
@@ -124,6 +126,10 @@ def format_notification(new_items: list[dict]) -> dict:
 
     summary = ", ".join(parts)
     message = f"{summary} neu in der Onleihe verfügbar."
+
+    curation = curate_books(new_items, region_label="Onleihe NÖ")
+    if curation:
+        message = f"{message}\n\n{curation}"
 
     return {
         "title": title,
