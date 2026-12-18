@@ -1,0 +1,110 @@
+[
+  {
+    "id": "thinkcentre_tiny",
+    "label": "ThinkCentre Tiny (ab 8. Gen)",
+    "enabled": true,
+    "query": "ThinkCentre Tiny <=280",
+    "evaluator": "thinkcentre_tiny",
+    "min_score": 7,
+    "ai_rule": "Lenovo ThinkCentre Tiny ab Intel 8. Gen (M720q/M920q/M70q/M80q/M90q/P330+) oder Ryzen M75q Gen 2 als günstiger Deal für Fotobox/Kiosk. Kein M73/M93/M700/M710q/M910q/M625q, kein Defekt, kein Gesuch, kein Zubehör."
+  },
+  {
+    "id": "lenovo_m720q",
+    "label": "Lenovo M720q",
+    "enabled": true,
+    "query": "Lenovo M720q <=200",
+    "evaluator": "thinkcentre_tiny",
+    "min_score": 7,
+    "ai_rule": "Lenovo ThinkCentre M720q Tiny mit i5/i7 der 8./9. Gen bis max. 175 EUR (Schnäppchen <= 155 EUR), oder Pentium/i3 als Upgrade-Basis <= 75 EUR. Kein Defekt, kein Gesuch, kein Zubehör."
+  },
+  {
+    "id": "lenovo_m920q",
+    "label": "Lenovo M920q",
+    "enabled": true,
+    "query": "Lenovo M920q <=220",
+    "evaluator": "thinkcentre_tiny",
+    "min_score": 7,
+    "ai_rule": "Lenovo ThinkCentre M920q/M920x Tiny mit i5/i7 der 8./9. Gen bis max. 175 EUR (Schnäppchen <= 155 EUR). Kein Defekt, kein Gesuch, kein Zubehör."
+  },
+  {
+    "id": "lenovo_m70q",
+    "label": "Lenovo M70q (10.–13. Gen)",
+    "enabled": true,
+    "query": "Lenovo M70q <=280",
+    "evaluator": "thinkcentre_tiny",
+    "min_score": 7,
+    "ai_rule": "Lenovo ThinkCentre M70q Tiny (10.-13. Gen Intel i5/i7) als guter Deal: Gen 10/11 <= 205 EUR (fair <= 230), Gen 12+ <= 270 EUR (fair <= 300). Kein Defekt, kein Gesuch, kein Zubehör."
+  },
+  {
+    "id": "cpu_i5_8500t",
+    "label": "CPU i5-8500T",
+    "enabled": true,
+    "query": "i5-8500T <=80",
+    "evaluator": "cpu_lga1151v2",
+    "min_score": 7,
+    "ai_rule": "Einzelne Intel Core i5-8500T (35W TDP, LGA 1151v2, SR3XD) bis max. 70 EUR inkl. fairem Zustand. Kein ES/QS, kein Defekt, kein Gesuch."
+  },
+  {
+    "id": "cpu_i5_9500t",
+    "label": "CPU i5-9500T",
+    "enabled": true,
+    "query": "i5-9500T <=90",
+    "evaluator": "cpu_lga1151v2",
+    "min_score": 7,
+    "ai_rule": "Einzelne Intel Core i5-9500T (35W TDP, LGA 1151v2, SRG15) bis max. 80 EUR. Kein ES/QS, kein Defekt, kein Gesuch."
+  },
+  {
+    "id": "dnp_fotodrucker",
+    "label": "DNP Fotodrucker & Mediasets",
+    "enabled": true,
+    "query": "DNP Fotodrucker <=800",
+    "evaluator": "dnp_printer",
+    "min_score": 7,
+    "ai_rule": "DNP Thermosublimations-Fotodrucker (DS-RX1/RX1HS/DS620/QW410) oder guenstiges RX1-Mediaset (<= 125 EUR) fuer die Fotobox. Kein WCM Plus, keine Abdeckung/Staender, kein DS620-Mediaset, kein Defekt."
+  },
+  {
+    "id": "dnp_rx1",
+    "label": "DNP DS-RX1 / Mediaset",
+    "enabled": true,
+    "query": "DNP RX1 <=750",
+    "evaluator": "dnp_printer",
+    "min_score": 7,
+    "ai_rule": "DNP DS-RX1 / RX1HS Fotodrucker (Schnaeppchen <= 550 EUR, fair <= 650 EUR) oder RX1 Mediaset <= 125 EUR. Kein Defekt, kein Gesuch, kein reines Zubehoer."
+  },
+  {
+    "id": "canon_eos_100d",
+    "label": "Canon EOS 100D",
+    "enabled": true,
+    "query": "Canon EOS 100D <=210",
+    "evaluator": "canon_camera",
+    "min_score": 7,
+    "ai_rule": "Canon EOS 100D Kamera-Body oder Kit (EDSDK-kompatibel, kompakt fuer Fotobox) bis max. 195 EUR. Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+  },
+  {
+    "id": "canon_eos_200d",
+    "label": "Canon EOS 200D",
+    "enabled": true,
+    "query": "Canon EOS 200D <=320",
+    "evaluator": "canon_camera",
+    "min_score": 7,
+    "ai_rule": "Canon EOS 200D/250D Kamera-Body oder Kit (Dual Pixel AF, Top-Fotobox-Kamera) bis max. 310 EUR. Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+  },
+  {
+    "id": "canon_eos_1300d",
+    "label": "Canon EOS 1300D",
+    "enabled": true,
+    "query": "Canon EOS 1300D <=175",
+    "evaluator": "canon_camera",
+    "min_score": 7,
+    "ai_rule": "Canon EOS 1300D Kamera-Body oder Kit bis max. 165 EUR. Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+  },
+  {
+    "id": "canon_eos_2000d",
+    "label": "Canon EOS 2000D",
+    "enabled": true,
+    "query": "Canon EOS 2000D <=230",
+    "evaluator": "canon_camera",
+    "min_score": 7,
+    "ai_rule": "Canon EOS 2000D Kamera-Body oder Kit bis max. 220 EUR (Blitzschuh auf Mittenkontakt hinweisen!). Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+  }
+]

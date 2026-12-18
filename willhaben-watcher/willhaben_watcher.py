@@ -21,8 +21,16 @@ LOCK_PATH = Path("/tmp/willhaben_watcher.lock")
 MAX_LOG_BYTES = 512 * 1024
 TRIM_LOG_BYTES = 100 * 1024
 MAX_SEEN_IDS = 300
+MAX_PUSHED_IDS = 500
 MAX_RECENT_NEW = 15
+MAX_RECENT_REJECTED = 20
+MAX_DETAIL_CHECKS_PER_RUN = 8
 QUERY_TTL_DAYS = 14
+
+try:
+    import deal_agent
+except ImportError:
+    deal_agent = None
 
 HTTP_HEADERS = {
     "User-Agent": (
@@ -46,12 +54,13 @@ def load_config() -> dict[str, str]:
             key, val = line.split("=", 1)
             cfg[key.strip()] = val.strip().strip('"').strip("'")
 
-    for key in ("HA_BASE_URL", "HA_TOKEN", "NOTIFY_SERVICE"):
+    for key in ("HA_BASE_URL", "HA_TOKEN", "NOTIFY_SERVICE", "GEMINI_API_KEY", "GEMINI_MODEL"):
         if key in os.environ and os.environ[key]:
             cfg[key] = os.environ[key]
 
     cfg.setdefault("HA_BASE_URL", DEFAULT_HA_BASE_URL)
     cfg.setdefault("NOTIFY_SERVICE", DEFAULT_NOTIFY_SERVICE)
+    cfg.setdefault("GEMINI_MODEL", "gemini-2.5-flash")
     return cfg
 
 
@@ -106,6 +115,15 @@ def parse_query(raw: str) -> dict | None:
 
     norm_key = re.sub(r"\s+", " ", cleaned).lower()
 
+    # Optionale KI-Kriterienregel nach "||" abtrennen
+    ai_rule = ""
+    if "||" in cleaned:
+        cleaned, ai_rule_raw = cleaned.split("||", 1)
+        cleaned = cleaned.strip()
+        ai_rule = ai_rule_raw.strip()
+        if not cleaned:
+            return None
+
     # Modus A: Komplette Willhaben-URL (optional mit "| -wort1 -wort2")
     if cleaned.startswith(("http://", "https://")):
         url_part = cleaned
@@ -146,13 +164,16 @@ def parse_query(raw: str) -> dict | None:
             label = label[:47] + "..."
 
         return {
-            "raw": cleaned,
+            "raw": raw.strip(),
             "norm_key": norm_key,
             "label": label,
             "search_url": search_url,
             "excludes": excludes,
             "min_price": min_price,
             "max_price": max_price,
+            "ai_rule": ai_rule,
+            "evaluator": "",
+            "min_score": 7,
         }
 
     # Modus B: Smart-Keyword-Syntax
@@ -162,7 +183,7 @@ def parse_query(raw: str) -> dict | None:
     min_price: float | None = None
     max_price: float | None = None
 
-    range_match = re.search(r"(\d+)\s*(?:-|\.\.)\s*(\d+)\s*(?:€|eur)?", rest, re.IGNORECASE)
+    range_match = re.search(r"(?:^|\s)(\d+)\s*(?:-|\.\.)\s*(\d+)(?:\s*(?:€|eur))?(?=\s|$)", rest, re.IGNORECASE)
     if range_match:
         p1, p2 = float(range_match.group(1)), float(range_match.group(2))
         min_price, max_price = min(p1, p2), max(p1, p2)
@@ -201,14 +222,47 @@ def parse_query(raw: str) -> dict | None:
     label = label_full if len(label_full) <= 50 else label_full[:47] + "..."
 
     return {
-        "raw": cleaned,
+        "raw": raw.strip(),
         "norm_key": norm_key,
         "label": label,
         "search_url": search_url,
         "excludes": excludes,
         "min_price": min_price,
         "max_price": max_price,
+        "ai_rule": ai_rule,
+        "evaluator": "",
+        "min_score": 7,
     }
+
+
+def load_deal_profiles(profiles_file: Path) -> list[tuple[str, dict]]:
+    """Lädt aktive Deal-Profile aus deal_profiles.json."""
+    if not profiles_file.exists():
+        return []
+    try:
+        raw_list = json.loads(profiles_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"Warnung: deal_profiles.json nicht lesbar: {exc}", file=sys.stderr)
+        return []
+    if not isinstance(raw_list, list):
+        return []
+    result: list[tuple[str, dict]] = []
+    for idx, entry in enumerate(raw_list, 1):
+        if not isinstance(entry, dict) or not entry.get("enabled", True):
+            continue
+        parsed = parse_query(str(entry.get("query") or ""))
+        if not parsed:
+            continue
+        if entry.get("label"):
+            parsed["label"] = str(entry["label"]).strip()
+        if entry.get("ai_rule"):
+            parsed["ai_rule"] = str(entry["ai_rule"]).strip()
+        parsed["evaluator"] = str(entry.get("evaluator") or "").strip()
+        parsed["min_score"] = int(entry.get("min_score") or 7)
+        prof_id = str(entry.get("id") or f"p{idx}").strip()
+        parsed["norm_key"] = f"profile:{prof_id}:{parsed['norm_key']}"
+        result.append((f"P{idx}", parsed))
+    return result
 
 
 def _first(attrs: dict[str, list], key: str, default: str = "") -> str:
@@ -311,16 +365,18 @@ def fetch_willhaben_ads(query: dict) -> tuple[int, list[dict]]:
 def load_state(state_file: Path) -> dict:
     """Lädt seen_ads.json oder gibt eine leere Struktur zurück."""
     if not state_file.exists():
-        return {"queries": {}, "recent_new": []}
+        return {"queries": {}, "pushed_ids": [], "recent_new": [], "recent_rejected": []}
     try:
         data = json.loads(state_file.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             data.setdefault("queries", {})
+            data.setdefault("pushed_ids", [])
             data.setdefault("recent_new", [])
+            data.setdefault("recent_rejected", [])
             return data
     except (OSError, json.JSONDecodeError):
         pass
-    return {"queries": {}, "recent_new": []}
+    return {"queries": {}, "pushed_ids": [], "recent_new": [], "recent_rejected": []}
 
 
 def save_state(state_file: Path, state: dict) -> None:
@@ -376,9 +432,30 @@ def send_notifications(
             if ad.get("image"):
                 data_block["image"] = ad["image"]
 
+            ev = ad.get("deal_eval")
+            if isinstance(ev, dict):
+                icon = "🔥" if ev.get("verdict") == "KAUFEN" else "👀"
+                title_text = f"{icon} {ev.get('verdict')} ({ev.get('score')}/10) – {label}"
+                lines = [
+                    ad["title"],
+                    f"{ad['price_display']} · {ad['location']}"
+                    + (f" · {ev['specs']}" if ev.get("specs") else ""),
+                ]
+                reason_line = ev.get("reason") or ""
+                if ev.get("market_hint"):
+                    reason_line = f"{reason_line} ({ev['market_hint']})" if reason_line else ev["market_hint"]
+                if reason_line:
+                    lines.append(reason_line)
+                if ev.get("red_flags"):
+                    lines.append("⚠ " + ", ".join(ev["red_flags"]))
+                msg_text = "\n".join(lines)
+            else:
+                title_text = f"Willhaben: {label}"
+                msg_text = f"{ad['title']}\n{ad['price_display']} · {ad['location']}"
+
             payload = {
-                "title": f"Willhaben: {label}",
-                "message": f"{ad['title']}\n{ad['price_display']} · {ad['location']}",
+                "title": title_text,
+                "message": msg_text,
                 "data": data_block,
             }
             ha_request(cfg["HA_BASE_URL"], cfg["HA_TOKEN"], service_path, payload=payload)
@@ -417,6 +494,8 @@ def update_ha_sensor(
     active_count: int,
     searches: list[dict],
     recent_new: list[dict],
+    recent_rejected: list[dict] | None = None,
+    profiles_count: int = 0,
 ) -> None:
     """Aktualisiert sensor.willhaben_watcher in Home Assistant."""
     payload = {
@@ -426,8 +505,11 @@ def update_ha_sensor(
             "icon": "mdi:tag-search-outline",
             "last_check": last_check,
             "active_count": active_count,
+            "profiles_count": profiles_count,
+            "ai_gemini_active": bool(cfg.get("GEMINI_API_KEY")),
             "searches": searches,
             "recent_new": recent_new[:MAX_RECENT_NEW],
+            "recent_rejected": (recent_rejected or [])[:MAX_RECENT_REJECTED],
         },
     }
     ha_request(
@@ -450,6 +532,17 @@ def main() -> int:
         "--notify-on-init",
         action="store_true",
         help="Auch bei erstmaliger Suche sofort Benachrichtigungen senden",
+    )
+    parser.add_argument(
+        "--profiles-file",
+        type=Path,
+        default=Path(__file__).with_name("deal_profiles.json"),
+        help="Pfad zur deal_profiles.json für dauerhafte Deal-Agent-Profile",
+    )
+    parser.add_argument(
+        "--test-agent",
+        action="store_true",
+        help="Im Dry-Run aktuelle Top-Inserate live durch den Deal-Agenten bewerten",
     )
     parser.add_argument(
         "--dry-run",
@@ -483,27 +576,31 @@ def main() -> int:
         cfg["HA_BASE_URL"], cfg["HA_TOKEN"], "states/input_boolean.willhaben_watcher_aktiv"
     ).get("state", "off")
 
-    if active_state != "on":
+    if active_state != "on" and not args.dry_run:
         print("Willhaben-Watcher ist in HA pausiert.")
-        if not args.dry_run:
-            update_ha_sensor(
-                cfg,
-                "Pausiert",
-                last_check_str,
-                0,
-                [],
-                state.get("recent_new", []),
-            )
+        update_ha_sensor(
+            cfg,
+            "Pausiert",
+            last_check_str,
+            0,
+            [],
+            state.get("recent_new", []),
+            state.get("recent_rejected", []),
+            0,
+        )
         return 0
 
-    parsed_slots: list[tuple[int, dict]] = []
+    parsed_slots: list[tuple[str, dict]] = []
     for slot in range(1, 6):
         raw_val = ha_request(
             cfg["HA_BASE_URL"], cfg["HA_TOKEN"], f"states/input_text.willhaben_suche_{slot}"
         ).get("state", "")
         parsed = parse_query(raw_val)
         if parsed:
-            parsed_slots.append((slot, parsed))
+            parsed_slots.append((str(slot), parsed))
+
+    deal_profiles = load_deal_profiles(args.profiles_file)
+    parsed_slots.extend(deal_profiles)
 
     if not parsed_slots:
         print("Keine aktiven Willhaben-Suchaufträge eingetragen.")
@@ -515,11 +612,17 @@ def main() -> int:
                 0,
                 [],
                 state.get("recent_new", []),
+                state.get("recent_rejected", []),
+                len(deal_profiles),
             )
         return 0
 
     searches_attr: list[dict] = []
     errors = 0
+    detail_checks_used = 0
+    pushed_list: list[str] = list(state.get("pushed_ids") or [])
+    pushed_set: set[str] = set(pushed_list)
+    new_pushed_this_run: list[str] = []
 
     for idx, (slot, query) in enumerate(parsed_slots):
         if idx > 0:
@@ -571,14 +674,73 @@ def main() -> int:
             )
 
         if args.dry_run:
-            for ad in ads[:5]:
-                print(
-                    f"  - {ad['title']} | {ad['price_display']} | {ad['location']} | {ad['url']}"
-                )
+            if args.test_agent and deal_agent and (query.get("evaluator") or query.get("ai_rule")):
+                print(f"  [Deal-Agent Live-Test für '{query['label']}']")
+                for ad in ads[:5]:
+                    time.sleep(0.6)
+                    det = deal_agent.fetch_ad_details(ad["url"], HTTP_HEADERS)
+                    ev = deal_agent.evaluate_ad(ad, det, query, cfg)
+                    if ev:
+                        pl = " [PL]" if det.get("paylivery") else ""
+                        print(
+                            f"    [{ev['score']:>2}/10 {ev['verdict']:<6}] {ad['price_display']:<7}{pl} | "
+                            f"{ad['title'][:58]} | {ev['reason']}"
+                        )
+            else:
+                for ad in ads[:5]:
+                    print(
+                        f"  - {ad['title']} | {ad['price_display']} | {ad['location']} | {ad['url']}"
+                    )
         else:
-            if new_ads:
-                send_notifications(cfg, query, new_ads)
-                for ad in reversed(new_ads):
+            approved_ads: list[dict] = []
+            rejected_count = 0
+            use_agent = bool(deal_agent and (query.get("evaluator") or query.get("ai_rule")))
+            for ad in new_ads:
+                if ad["id"] in pushed_set:
+                    continue
+                if use_agent and detail_checks_used < MAX_DETAIL_CHECKS_PER_RUN:
+                    if detail_checks_used > 0:
+                        time.sleep(0.6)
+                    detail_checks_used += 1
+                    det = deal_agent.fetch_ad_details(ad["url"], HTTP_HEADERS)
+                    ev = deal_agent.evaluate_ad(ad, det, query, cfg)
+                    if ev is not None:
+                        ad["deal_eval"] = ev
+                        if ev["interesting"]:
+                            approved_ads.append(ad)
+                        else:
+                            rejected_count += 1
+                            state["recent_rejected"].insert(
+                                0,
+                                {
+                                    "found_at": last_check_str,
+                                    "search_label": query["label"],
+                                    "title": ad["title"],
+                                    "price": ad["price_display"],
+                                    "score": ev["score"],
+                                    "reason": ev["reason"],
+                                    "url": ad["url"],
+                                },
+                            )
+                            print(
+                                f"  [SKIP {ev['score']}/10] {ad['title'][:60]} ({ad['price_display']}) -> {ev['reason']}"
+                            )
+                        pushed_set.add(ad["id"])
+                        new_pushed_this_run.append(ad["id"])
+                        continue
+                approved_ads.append(ad)
+                pushed_set.add(ad["id"])
+                new_pushed_this_run.append(ad["id"])
+
+            if rejected_count and not approved_ads:
+                status_text = f"{rejected_count} aussortiert"
+            elif rejected_count and approved_ads:
+                status_text = f"{len(approved_ads)} Deal(s), {rejected_count} aussortiert"
+
+            if approved_ads:
+                send_notifications(cfg, query, approved_ads)
+                for ad in reversed(approved_ads):
+                    ev = ad.get("deal_eval") or {}
                     state["recent_new"].insert(
                         0,
                         {
@@ -588,9 +750,13 @@ def main() -> int:
                             "price": ad["price_display"],
                             "location": ad["location"],
                             "url": ad["url"],
+                            "score": ev.get("score"),
+                            "verdict": ev.get("verdict"),
+                            "reason": ev.get("reason"),
                         },
                     )
                 state["recent_new"] = state["recent_new"][:MAX_RECENT_NEW]
+            state["recent_rejected"] = state["recent_rejected"][:MAX_RECENT_REJECTED]
 
             state["queries"][norm_key] = {
                 "seen_ids": updated_ids,
@@ -622,6 +788,9 @@ def main() -> int:
         )
 
     if not args.dry_run:
+        if new_pushed_this_run:
+            merged_pushed = new_pushed_this_run + [i for i in pushed_list if i not in set(new_pushed_this_run)]
+            state["pushed_ids"] = merged_pushed[:MAX_PUSHED_IDS]
         save_state(args.state_file, state)
         if errors == len(parsed_slots):
             sensor_state = "Fehler"
@@ -634,6 +803,8 @@ def main() -> int:
             len(parsed_slots),
             searches_attr,
             state.get("recent_new", []),
+            state.get("recent_rejected", []),
+            len(deal_profiles),
         )
 
     return 1 if errors == len(parsed_slots) else 0
