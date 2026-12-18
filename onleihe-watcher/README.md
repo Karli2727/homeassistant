@@ -21,3 +21,14 @@ python3 onleihe_watcher.py
 5 * * * * /usr/bin/python3 /home/pi/onleihe-watcher/onleihe_watcher.py --webhook-url http://127.0.0.1:8123/api/webhook/onleihe_neue_buecher >> /home/pi/onleihe-watcher/watcher.log 2>&1
 ```
 *(Falls Home Assistant auf einem anderen Host/Port läuft, `127.0.0.1:8123` entsprechend anpassen.)*
+
+---
+
+## 4. Onleihe Wien (Onleihe 2.0: Neuzugänge & Vormerk-Watchlist)
+`onleihe_wien_watcher.py` überwacht zusätzlich die **Virtuelle Bücherei Wien** (`onleihe.com/wien/`):
+- `--mode arrivals`: Neuzugänge (`newMediaList`), stündlich zur Minute 10.
+- `--mode watchlist`: Verfügbarkeits-/Vormerk-Check für Titel in `watchlist_wien.json` (z. B. *Lichtspiel*), alle 15 Minuten.
+```cron
+10 * * * * /usr/bin/python3 /home/pi/onleihe-watcher/onleihe_wien_watcher.py --mode arrivals --webhook-url http://127.0.0.1:8123/api/webhook/onleihe_neue_buecher >> /home/pi/onleihe-watcher/wien_watcher.log 2>&1
+*/15 * * * * /usr/bin/python3 /home/pi/onleihe-watcher/onleihe_wien_watcher.py --mode watchlist --webhook-url http://127.0.0.1:8123/api/webhook/onleihe_neue_buecher >> /home/pi/onleihe-watcher/wien_watcher.log 2>&1
+```
