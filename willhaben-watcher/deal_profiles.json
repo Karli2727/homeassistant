@@ -57,54 +57,72 @@
     "id": "dnp_fotodrucker",
     "label": "DNP Fotodrucker & Mediasets",
     "enabled": true,
-    "query": "DNP Fotodrucker <=800",
+    "query": "DNP Fotodrucker <=600",
     "evaluator": "dnp_printer",
     "min_score": 7,
-    "ai_rule": "DNP Thermosublimations-Fotodrucker (DS-RX1/RX1HS/DS620/QW410) oder guenstiges RX1-Mediaset (<= 125 EUR) fuer die Fotobox. Kein WCM Plus, keine Abdeckung/Staender, kein DS620-Mediaset, kein Defekt."
+    "ai_rule": "DNP Thermosublimations-Fotodrucker (DS-RX1 <= 450 EUR, DS620 <= 580 EUR, DS40 <= 450 EUR) oder guenstiges RX1-Mediaset (<= 115 EUR). Kein WCM/WCM2, keine Abdeckung/Staender, kein Denon, kein DS620-Mediaset, keine Vermietung, kein Defekt."
   },
   {
     "id": "dnp_rx1",
     "label": "DNP DS-RX1 / Mediaset",
     "enabled": true,
-    "query": "DNP RX1 <=750",
+    "query": "DNP RX1 <=550",
     "evaluator": "dnp_printer",
     "min_score": 7,
-    "ai_rule": "DNP DS-RX1 / RX1HS Fotodrucker (Schnaeppchen <= 550 EUR, fair <= 650 EUR) oder RX1 Mediaset <= 125 EUR. Kein Defekt, kein Gesuch, kein reines Zubehoer."
+    "ai_rule": "DNP DS-RX1 / RX1HS Fotodrucker (No-Brainer <= 450 EUR, fair inkl. Papier <= 520 EUR) oder RX1 Mediaset <= 115 EUR. Kein Defekt, kein Gesuch, kein reines Zubehoer."
+  },
+  {
+    "id": "dnp_ds620",
+    "label": "DNP DS620",
+    "enabled": true,
+    "query": "DNP DS620 <=600",
+    "evaluator": "dnp_printer",
+    "min_score": 7,
+    "ai_rule": "DNP DS620 / DS620A Fotodrucker <= 580 EUR. Keine DS620-Mediasets, keine Abdeckungen/Auffangschalen, keine Vermietung, kein Defekt."
+  },
+  {
+    "id": "dnp_ds40",
+    "label": "DNP DS40",
+    "enabled": true,
+    "query": "DNP DS40 <=480",
+    "evaluator": "dnp_printer",
+    "min_score": 7,
+    "ai_rule": "DNP DS40 Fotodrucker <= 450 EUR als guenstiger Nebendrucker (Hinweis: Auslaufmodell, Zaehlerstand erfragen!). Keine Mediasets, kein Defekt."
   },
   {
     "id": "canon_eos_100d",
     "label": "Canon EOS 100D",
     "enabled": true,
-    "query": "Canon EOS 100D <=210",
+    "query": "Canon EOS 100D <=175",
     "evaluator": "canon_camera",
     "min_score": 7,
-    "ai_rule": "Canon EOS 100D Kamera-Body oder Kit (EDSDK-kompatibel, kompakt fuer Fotobox) bis max. 195 EUR. Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+    "ai_rule": "Canon EOS 100D Kamera-Body oder Kit (EDSDK-kompatibel, kompakt fuer Fotobox) <= 150 EUR (Kit <= 165 EUR). Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
   },
   {
     "id": "canon_eos_200d",
     "label": "Canon EOS 200D",
     "enabled": true,
-    "query": "Canon EOS 200D <=320",
+    "query": "Canon EOS 200D <=275",
     "evaluator": "canon_camera",
     "min_score": 7,
-    "ai_rule": "Canon EOS 200D/250D Kamera-Body oder Kit (Dual Pixel AF, Top-Fotobox-Kamera) bis max. 310 EUR. Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+    "ai_rule": "Canon EOS 200D/250D Kamera-Body oder Kit (Dual Pixel AF, Top-Fotobox-Kamera) <= 240 EUR (Kit <= 265 EUR). Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
   },
   {
     "id": "canon_eos_1300d",
     "label": "Canon EOS 1300D",
     "enabled": true,
-    "query": "Canon EOS 1300D <=175",
+    "query": "Canon EOS 1300D <=145",
     "evaluator": "canon_camera",
     "min_score": 7,
-    "ai_rule": "Canon EOS 1300D Kamera-Body oder Kit bis max. 165 EUR. Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+    "ai_rule": "Canon EOS 1300D Kamera-Body oder Kit <= 115 EUR (Kit <= 135 EUR). Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
   },
   {
     "id": "canon_eos_2000d",
     "label": "Canon EOS 2000D",
     "enabled": true,
-    "query": "Canon EOS 2000D <=230",
+    "query": "Canon EOS 2000D <=205",
     "evaluator": "canon_camera",
     "min_score": 7,
-    "ai_rule": "Canon EOS 2000D Kamera-Body oder Kit bis max. 220 EUR (Blitzschuh auf Mittenkontakt hinweisen!). Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+    "ai_rule": "Canon EOS 2000D Kamera-Body oder Kit <= 175 EUR (Kit <= 195 EUR; Blitzschuh auf Mittenkontakt hinweisen!). Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
   }
 ]

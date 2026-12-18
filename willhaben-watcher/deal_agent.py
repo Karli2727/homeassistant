@@ -119,10 +119,12 @@ def _strip_html(raw_html: str) -> str:
 
 
 def fetch_ad_details(ad_url: str, headers: dict[str, str], timeout: int = 15) -> dict:
-    """Lädt vollständige Beschreibung, PayLivery-Status, Bezirk & Verkäufertyp."""
+    """Lädt vollständige Beschreibung, PayLivery-Status, Versandpreis, Bezirk & Verkäufertyp."""
     fallback = {
         "description": "",
         "paylivery": False,
+        "paylivery_price": None,
+        "buy_now": False,
         "district": "",
         "seller_type": "Unbekannt",
         "fetched": False,
@@ -161,14 +163,23 @@ def fetch_ad_details(ad_url: str, headers: dict[str, str], timeout: int = 15) ->
 
         p2pp = ad_det.get("p2ppOptions")
         paylivery = False
+        paylivery_price: float | None = None
+        buy_now = False
         if isinstance(p2pp, dict):
-            opts = p2pp.get("p2ppOption") or p2pp.get("options") or []
-            if isinstance(opts, list) and opts:
+            delivery_opts = p2pp.get("deliveryOptions") or []
+            if isinstance(delivery_opts, list) and len(delivery_opts) > 0:
                 paylivery = True
-            elif p2pp.get("enabled") is True or p2pp.get("payLiveryEnabled") is True:
-                paylivery = True
-        elif isinstance(p2pp, list) and p2pp:
-            paylivery = True
+                opt0 = delivery_opts[0] if isinstance(delivery_opts[0], dict) else {}
+                disp = opt0.get("displayPrice") if isinstance(opt0.get("displayPrice"), dict) else {}
+                raw_p = disp.get("price") if disp.get("price") is not None else opt0.get("price")
+                if raw_p is not None:
+                    try:
+                        paylivery_price = float(raw_p)
+                    except (TypeError, ValueError):
+                        paylivery_price = None
+            buy_info = p2pp.get("buyNowInformationDto")
+            if isinstance(buy_info, dict):
+                buy_now = bool(buy_info.get("isBuyNowAd"))
 
         org = ad_det.get("organisationDetails")
         seller_type = "Händler" if (isinstance(org, dict) and org.get("orgName")) else "Privat"
@@ -176,6 +187,8 @@ def fetch_ad_details(ad_url: str, headers: dict[str, str], timeout: int = 15) ->
         return {
             "description": description[:4000],
             "paylivery": paylivery,
+            "paylivery_price": paylivery_price,
+            "buy_now": buy_now,
             "district": district,
             "seller_type": seller_type,
             "fetched": True,
@@ -233,6 +246,76 @@ def _build_result(
     }
 
 
+RE_PICKUP_ONLY = re.compile(
+    r"\b(nur\s+(?:selbst)?abholung|kein\s+versand|keine?\s+versendung|"
+    r"versand\s+nicht\s+m[öo]glich|ausschlie[ßs]lich\s+abholung)\b",
+    re.IGNORECASE,
+)
+
+
+def _apply_shipping_and_location(
+    res: dict, ad: dict, detail: dict, raw_score: float, min_score: int = 7
+) -> dict:
+    """Wendet PayLivery- & Standort-Logik einheitlich auf alle Evaluatoren an."""
+    if not res.get("interesting"):
+        return res
+
+    title = str(ad.get("title") or "")
+    desc = str(detail.get("description") or "")
+    full_text = f"{title}\n{desc}"
+    location = str(ad.get("location") or "")
+    paylivery = bool(detail.get("paylivery"))
+    paylivery_price = detail.get("paylivery_price")
+    nearby = _is_nearby_at(location)
+    pickup_only = bool(RE_PICKUP_ONLY.search(full_text))
+
+    specs_list = [s.strip() for s in str(res.get("specs") or "").split("·") if s.strip() and "paylivery" not in s.lower()]
+    red_flags = list(res.get("red_flags") or [])
+
+    if paylivery:
+        if isinstance(paylivery_price, (int, float)) and paylivery_price > 0:
+            p_str = f"{paylivery_price:.2f}".replace(".", ",")
+            specs_list.append(f"📦 PayLivery (ab € {p_str})")
+        else:
+            specs_list.append("📦 PayLivery")
+        res["specs"] = " · ".join(specs_list)
+        return res
+
+    if nearby:
+        specs_list.append("🚗 Abholung Nähe")
+        res["specs"] = " · ".join(specs_list)
+        return res
+
+    # Weit weg (PLZ >= 4000) ohne PayLivery
+    if pickup_only:
+        res["interesting"] = False
+        res["verdict"] = "SKIP"
+        res["score"] = min(3, int(res.get("score") or 3))
+        res["reason"] = f"{res.get('reason', '')} – weit weg & nur Abholung".strip(" –")
+        res["specs"] = " · ".join(specs_list)
+        res["red_flags"] = red_flags
+        return res
+
+    if raw_score >= 8.5:
+        res["interesting"] = True
+        res["verdict"] = "PRÜFEN"
+        res["score"] = max(min_score, min(8, int(round(raw_score)) - 1))
+        rf_msg = "Kein PayLivery – kurz wegen Aktivierung anfragen"
+        if rf_msg not in red_flags:
+            red_flags.append(rf_msg)
+        res["specs"] = " · ".join(specs_list)
+        res["red_flags"] = red_flags
+        return res
+
+    res["interesting"] = False
+    res["verdict"] = "SKIP"
+    res["score"] = min(5, int(res.get("score") or 5))
+    res["reason"] = f"{res.get('reason', '')} – weit weg ohne PayLivery".strip(" –")
+    res["specs"] = " · ".join(specs_list)
+    res["red_flags"] = red_flags
+    return res
+
+
 def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = None) -> dict:
     """Deterministische Bewertung für Lenovo ThinkCentre Tiny (ab Intel 8. Gen / Ryzen M75q)."""
     title = str(ad.get("title") or "").strip()
@@ -240,12 +323,19 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
     full_text = f"{title}\n{desc}"
     title_low = title.lower()
     price = ad.get("price_num")
-    location = str(ad.get("location") or "")
-    paylivery = bool(detail.get("paylivery"))
 
     # 1. Sofort-Ausschlüsse
     if RE_WANTED.search(title):
         return _build_result(False, 1, "SKIP", "Gesuch/Ankauf – kein Verkaufsangebot")
+
+    has_pc_hint_title = bool(
+        re.search(
+            r"\b(thinkcentre|trinkcenter|tiny|mini[\s-]*pc|m720\w*|m920\w*|m70q\w*|m80q\w*|m90q\w*|m75q\w*|p330|p340|p350|p360)\b",
+            title_low,
+        )
+    )
+    if not has_pc_hint_title:
+        return _build_result(False, 2, "SKIP", "Kein ThinkCentre/Mini-PC im Titel – wahrscheinlich Einzel-CPU")
 
     has_pc_model_in_title = bool(
         RE_MODEL_GEN12_PLUS.search(title)
@@ -323,8 +413,6 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
         spec_parts.append(f"{ram_gb} GB RAM")
     if ssd_gb:
         spec_parts.append(f"{ssd_gb // 1000} TB SSD" if ssd_gb >= 1000 else f"{ssd_gb} GB SSD")
-    if paylivery:
-        spec_parts.append("PayLivery")
 
     if price is None:
         return _build_result(False, 4, "SKIP", "Kein Preis angegeben")
@@ -357,18 +445,18 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
     # Gen 10/11
     elif RE_MODEL_GEN10_11.search(title) or RE_CPU_GEN10_11.search(title):
         tier_name = "Gen 10/11"
-        market_hint = "Markt ~200–260 €"
+        market_hint = "Markt ~200–250 €"
         m_cpu = RE_CPU_GEN10_11.search(full_text)
         if m_cpu:
             spec_parts.insert(0, m_cpu.group(1).upper())
-        if price <= 165:
+        if price <= 160:
             base_score, verdict, reason = 9.5, "KAUFEN", f"Top-Deal {tier_name}"
-        elif price <= 205:
+        elif price <= 200:
             base_score, verdict, reason = 8.0, "KAUFEN", f"Sehr guter Preis für {tier_name}"
-        elif price <= 230:
-            base_score, verdict, reason = 7.0, "PRÜFEN", f"Fairer Preis für {tier_name}"
+        elif price <= 215 and ram_gb >= 16:
+            base_score, verdict, reason = 7.0, "PRÜFEN", f"Fairer Preis für {tier_name} (16 GB)"
         else:
-            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 205 € für {tier_name})", " · ".join(spec_parts), market_hint, red_flags)
+            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 200–215 € für {tier_name})", " · ".join(spec_parts), market_hint, red_flags)
 
     # AMD Ryzen M75q Gen 2
     elif RE_RYZEN_M75Q_G2.search(title) or RE_RYZEN_M75Q_G2.search(desc):
@@ -408,14 +496,14 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
         if strong_cpu:
             cpu_label = strong_cpu.group(1).upper()
             spec_parts.insert(0, cpu_label)
-            if price <= 125:
+            if price <= 120:
                 base_score, verdict, reason = 9.5, "KAUFEN", f"Schnäppchen {tier_name} ({cpu_label})"
-            elif price <= 155:
+            elif price <= 150:
                 base_score, verdict, reason = 8.0, "KAUFEN", f"Sehr guter Preis {tier_name} ({cpu_label})"
-            elif price <= 175 and (ram_gb >= 16 or ssd_gb >= 256):
-                base_score, verdict, reason = 7.0, "PRÜFEN", f"Fairer Preis {tier_name} ({cpu_label})"
+            elif price <= 165 and ram_gb >= 16:
+                base_score, verdict, reason = 7.0, "PRÜFEN", f"Fairer Preis {tier_name} ({cpu_label}, 16 GB)"
             else:
-                return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 155–175 € für {tier_name})", " · ".join(spec_parts), market_hint, red_flags)
+                return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 150–165 € für {tier_name})", " · ".join(spec_parts), market_hint, red_flags)
         elif upgrade_base:
             cpu_label = upgrade_base.group(0)
             spec_parts.insert(0, cpu_label)
@@ -431,13 +519,11 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
     else:
         return _build_result(False, 2, "SKIP", "Kein passendes ThinkCentre Tiny ab 8. Gen erkannt")
 
-    # 4. Modifikatoren (RAM, SSD, Standort/PayLivery, fehlende Teile)
+    # 4. Modifikatoren (RAM, SSD, fehlende Teile; Versand/Standort zentral)
     adj = 0.0
     if ram_gb >= 16:
         adj += 0.5
     if ssd_gb >= 500:
-        adj += 0.5
-    if paylivery or _is_nearby_at(location):
         adj += 0.5
     if no_psu:
         adj -= 1.0
@@ -446,7 +532,8 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
     if no_ram:
         adj -= 0.5
 
-    final_score = max(1, min(10, int(round(base_score + adj))))
+    raw_score = base_score + adj
+    final_score = max(1, min(10, int(round(raw_score))))
     min_score = int((profile or {}).get("min_score", 7))
     if final_score < min_score:
         return _build_result(
@@ -461,7 +548,7 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
 
     if final_score >= 8:
         verdict = "KAUFEN"
-    return _build_result(
+    res = _build_result(
         True,
         final_score,
         verdict,
@@ -470,6 +557,7 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
         market_hint,
         red_flags,
     )
+    return _apply_shipping_and_location(res, ad, detail, raw_score, min_score)
 
 
 def evaluate_cpu_lga1151v2(ad: dict, detail: dict, profile: dict | None = None) -> dict:
@@ -527,32 +615,35 @@ def evaluate_cpu_lga1151v2(ad: dict, detail: dict, profile: dict | None = None) 
         else:
             return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 70 €)", cpu, market_hint, red_flags)
 
-    if paylivery or _is_nearby_at(str(ad.get("location") or "")):
-        score = min(10, score + 1)
-
-    return _build_result(
+    raw_score = float(score)
+    min_score = int((profile or {}).get("min_score", 7))
+    res = _build_result(
         True,
         score,
         verdict,
         reason,
-        f"{cpu}" + (" · PayLivery" if paylivery else ""),
+        cpu,
         market_hint,
         red_flags,
     )
+    return _apply_shipping_and_location(res, ad, detail, raw_score, min_score)
 
 
 def evaluate_dnp_printer(ad: dict, detail: dict, profile: dict | None = None) -> dict:
-    """Deterministische Bewertung für DNP Fotodrucker (DS-RX1/DS620/QW410) & RX1-Mediasets."""
+    """Deterministische Bewertung für DNP Fotodrucker (DS-RX1/DS620/DS40/QW410) & RX1-Mediasets."""
     title = str(ad.get("title") or "").strip()
     desc = str(detail.get("description") or "").strip()
     full_text = f"{title}\n{desc}"
     title_low = title.lower()
     price = ad.get("price_num")
-    location = str(ad.get("location") or "")
-    paylivery = bool(detail.get("paylivery"))
+    min_score = int((profile or {}).get("min_score", 7))
 
     if RE_WANTED.search(title):
         return _build_result(False, 1, "SKIP", "Gesuch/Ankauf – kein Verkaufsangebot")
+    if re.search(r"\b(denon|freewheel|schraubkranz|papierauffang|wcm\s*2)\b", title_low):
+        return _build_result(False, 1, "SKIP", "Kein DNP-Fotodrucker (Fremdartikel/Zubehör)")
+    if re.search(r"\b(mieten|vermietung|verleih|buchen|gratis\s+test|tagespreis|pro\s+tag)\b", title_low):
+        return _build_result(False, 1, "SKIP", "Vermietung/Werbung – kein Verkauf")
     if RE_DEFECT.search(title) or re.search(
         r"\b(defekt|bastler|papierstau\s+dauerhaft|totalschaden|druckkopf\s+defekt|ungetestet)\b",
         desc,
@@ -560,9 +651,6 @@ def evaluate_dnp_printer(ad: dict, detail: dict, profile: dict | None = None) ->
     ):
         return _build_result(False, 1, "SKIP", "Defekt/Bastler/ungetestet")
 
-    has_printer_model_title = bool(
-        re.search(r"\b(ds[\s-]*rx1(?:hs)?|rx1(?:hs)?|ds[\s-]*620a?|qw[\s-]*410|ds[\s-]*40|ds[\s-]*820|fotobox|photobox)\b", title_low)
-    )
     has_media_kw = bool(
         re.search(r"\b(media(?:set)?|farbband|ribbon|verbrauchsmaterial|material)\b", title_low)
         or (
@@ -592,69 +680,74 @@ def evaluate_dnp_printer(ad: dict, detail: dict, profile: dict | None = None) ->
             return _build_result(False, 2, "SKIP", "Mediaset für anderes DNP-Modell (kein RX1)")
         if is_rx1:
             market_hint = "Markt ~160–170 €"
-            if price <= 95:
+            if price <= 90:
                 score, verdict, reason = 9.5, "KAUFEN", "Top-Deal DNP RX1 Mediaset"
-            elif price <= 125:
+            elif price <= 115:
                 score, verdict, reason = 8.0, "KAUFEN", "Günstiges DNP RX1 Mediaset"
             else:
-                return _build_result(False, 5, "SKIP", f"RX1 Mediaset über Zielpreis (€ {int(price)}, Ziel ≤ 125 €)", market_hint=market_hint)
-            if paylivery or _is_nearby_at(location):
-                score += 0.5
-            return _build_result(True, score, verdict, reason, "RX1 Mediaset" + (" · PayLivery" if paylivery else ""), market_hint)
+                return _build_result(False, 5, "SKIP", f"RX1 Mediaset über Zielpreis (€ {int(price)}, Ziel ≤ 115 €)", market_hint=market_hint)
+            res = _build_result(True, score, verdict, reason, "RX1 Mediaset", market_hint)
+            return _apply_shipping_and_location(res, ad, detail, score, min_score)
         return _build_result(False, 2, "SKIP", "DNP-Verbrauchsmaterial ohne RX1-Bezug")
 
     # Kategorie B: DNP Fotodrucker oder Komplett-Fotobox mit DNP
     spec_parts: list[str] = []
-    if paylivery:
-        spec_parts.append("PayLivery")
+    red_flags: list[str] = []
     incl_paper = bool(re.search(r"\b(inkl\.?\s*(?:papier|media|rolle)|mit\s+(?:papier|media|restrolle|rolle))\b", full_text, re.IGNORECASE))
     if incl_paper:
         spec_parts.append("inkl. Papier")
 
     if re.search(r"\b(ds[\s-]*rx1(?:hs)?|rx1(?:hs)?)\b", title_low):
         spec_parts.insert(0, "DNP DS-RX1")
-        market_hint = "Markt ~550–750 €"
-        if price <= 420:
-            score, verdict, reason = 9.5, "KAUFEN", "Schnäppchen DNP DS-RX1"
-        elif price <= 550:
+        market_hint = "Neupreis ~630–710 € netto"
+        if price <= 380:
+            score, verdict, reason = 9.5, "KAUFEN", "No-Brainer DNP DS-RX1"
+        elif price <= 450:
             score, verdict, reason = 8.0, "KAUFEN", "Sehr guter Preis für DNP DS-RX1"
-        elif price <= 650:
-            score, verdict, reason = 7.0, "PRÜFEN", "Fairer Preis für DNP DS-RX1"
+        elif price <= 520 and incl_paper:
+            score, verdict, reason = 7.0, "PRÜFEN", "Fairer DS-RX1 inkl. Papier"
         else:
-            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 650 €)", " · ".join(spec_parts), market_hint)
-    elif re.search(r"\b(ds[\s-]*620a?|qw[\s-]*410|ds[\s-]*40|ds[\s-]*820)\b", title_low):
-        m = re.search(r"\b(ds[\s-]*620a?|qw[\s-]*410|ds[\s-]*40|ds[\s-]*820)\b", title_low)
-        model_lbl = m.group(1).upper() if m else "DNP"
+            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 450 € bzw. 520 € inkl. Papier)", " · ".join(spec_parts), market_hint)
+    elif re.search(r"\b(ds[\s-]*620a?|qw[\s-]*410|ds[\s-]*820)\b", title_low):
+        m = re.search(r"\b(ds[\s-]*620a?|qw[\s-]*410|ds[\s-]*820)\b", title_low)
+        model_lbl = m.group(1).upper().replace(" ", "") if m else "DNP"
         spec_parts.insert(0, model_lbl)
-        market_hint = "Markt ~700–1000 €"
-        if price <= 550:
-            score, verdict, reason = 9.5, "KAUFEN", f"Schnäppchen {model_lbl}"
-        elif price <= 700:
+        market_hint = "Neupreis ~950–1050 €"
+        if price <= 480:
+            score, verdict, reason = 9.5, "KAUFEN", f"No-Brainer {model_lbl}"
+        elif price <= 580:
             score, verdict, reason = 8.0, "KAUFEN", f"Sehr guter Preis für {model_lbl}"
-        elif price <= 800:
-            score, verdict, reason = 7.0, "PRÜFEN", f"Fairer Preis für {model_lbl}"
         else:
-            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 800 €)", " · ".join(spec_parts), market_hint)
+            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 580 €)", " · ".join(spec_parts), market_hint)
+    elif re.search(r"\bds[\s-]*40\b", title_low):
+        spec_parts.insert(0, "DNP DS40")
+        market_hint = "Markt ~350–450 € (Auslaufmodell)"
+        if price <= 360:
+            score, verdict, reason = 9.0, "KAUFEN", "Günstiger DNP DS40 (Nebendrucker)"
+        elif price <= 450:
+            score, verdict, reason = 7.5, "PRÜFEN", "DNP DS40 Nebendrucker-Option"
+            red_flags.append("DS40 Auslaufmodell – Gesamtzähler/Prints erfragen!")
+        else:
+            return _build_result(False, 5, "SKIP", f"DS40 über Zielpreis (€ {int(price)}, Ziel ≤ 450 €)", " · ".join(spec_parts), market_hint)
     elif re.search(r"\b(fotobox|photobox)\b", title_low) and re.search(r"\bdnp\b", full_text, re.IGNORECASE):
         spec_parts.insert(0, "Fotobox + DNP")
         if price <= 750:
             score, verdict, reason = 8.0, "PRÜFEN", "Fotobox-Komplettpaket mit DNP"
-            market_hint = "Einzel-Drucker ~500–700 €"
+            market_hint = "Einzel-RX1 neu ~630–710 € netto"
         else:
             return _build_result(False, 5, "SKIP", f"Fotobox-Paket über Zielpreis (€ {int(price)}, Ziel ≤ 750 €)", " · ".join(spec_parts))
     else:
         return _build_result(False, 2, "SKIP", "Kein DNP-Drucker oder RX1-Mediaset im Titel")
 
-    if incl_paper:
-        score += 0.5
-    if paylivery or _is_nearby_at(location):
-        score += 0.5
-
-    final_score = max(1, min(10, int(round(score))))
-    min_score = int((profile or {}).get("min_score", 7))
+    raw_score = score + (0.5 if incl_paper else 0.0)
+    final_score = max(1, min(10, int(round(raw_score))))
     if final_score < min_score:
-        return _build_result(False, final_score, "SKIP", reason, " · ".join(spec_parts), market_hint)
-    return _build_result(True, final_score, verdict, reason, " · ".join(spec_parts), market_hint)
+        return _build_result(False, final_score, "SKIP", reason, " · ".join(spec_parts), market_hint, red_flags)
+    # DS40 bei > 360 EUR bleibt bewusst "PRÜFEN" (erst Zählerstand klären!)
+    if re.search(r"\bds[\s-]*40\b", title_low) and price > 360:
+        verdict = "PRÜFEN"
+    res = _build_result(True, final_score, verdict, reason, " · ".join(spec_parts), market_hint, red_flags)
+    return _apply_shipping_and_location(res, ad, detail, raw_score, min_score)
 
 
 RE_CANON_EOS_MODEL = re.compile(
@@ -719,8 +812,6 @@ def evaluate_canon_camera(ad: dict, detail: dict, profile: dict | None = None) -
     spec_parts = [f"EOS {model_key}"]
     if has_lens:
         spec_parts.append("inkl. Objektiv")
-    if paylivery:
-        spec_parts.append("PayLivery")
 
     score = 0.0
     verdict = "SKIP"
@@ -729,44 +820,44 @@ def evaluate_canon_camera(ad: dict, detail: dict, profile: dict | None = None) -
 
     if model_key in ("200D", "250D"):
         market_hint = "Markt ~260–340 €"
-        if price <= 230:
+        if price <= 210:
             score, verdict, reason = 9.5, "KAUFEN", f"Schnäppchen EOS {model_key} (Dual Pixel AF)"
-        elif price <= 280:
+        elif price <= 240:
             score, verdict, reason = 8.0, "KAUFEN", f"Sehr guter Preis EOS {model_key}"
-        elif price <= 310 and has_lens:
+        elif price <= 265 and has_lens:
             score, verdict, reason = 7.0, "PRÜFEN", f"Fairer Preis EOS {model_key} Kit"
         else:
-            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 280 €)", " · ".join(spec_parts), market_hint, red_flags)
+            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 240–265 €)", " · ".join(spec_parts), market_hint, red_flags)
     elif model_key == "100D":
         market_hint = "Markt ~150–210 €"
-        if price <= 140:
+        if price <= 125:
             score, verdict, reason = 9.5, "KAUFEN", "Schnäppchen EOS 100D (ultrakompakt)"
-        elif price <= 175:
+        elif price <= 150:
             score, verdict, reason = 8.0, "KAUFEN", "Guter Preis EOS 100D"
-        elif price <= 195 and has_lens:
+        elif price <= 165 and has_lens:
             score, verdict, reason = 7.0, "PRÜFEN", "Fairer Preis EOS 100D Kit"
         else:
-            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 175 €)", " · ".join(spec_parts), market_hint, red_flags)
+            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 150–165 €)", " · ".join(spec_parts), market_hint, red_flags)
     elif model_key == "1300D":
         market_hint = "Markt ~120–170 €"
-        if price <= 115:
+        if price <= 105:
             score, verdict, reason = 9.5, "KAUFEN", "Schnäppchen EOS 1300D"
-        elif price <= 145:
+        elif price <= 115:
             score, verdict, reason = 8.0, "KAUFEN", "Guter Preis EOS 1300D"
-        elif price <= 165 and has_lens:
+        elif price <= 135 and has_lens:
             score, verdict, reason = 7.0, "PRÜFEN", "Fairer Preis EOS 1300D Kit"
         else:
-            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 145 €)", " · ".join(spec_parts), market_hint, red_flags)
+            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 115–135 €)", " · ".join(spec_parts), market_hint, red_flags)
     elif model_key == "2000D":
         market_hint = "Markt ~180–250 €"
-        if price <= 165:
+        if price <= 150:
             score, verdict, reason = 9.0, "KAUFEN", "Schnäppchen EOS 2000D (24 MP)"
-        elif price <= 200:
+        elif price <= 175:
             score, verdict, reason = 8.0, "KAUFEN", "Guter Preis EOS 2000D"
-        elif price <= 220 and has_lens:
+        elif price <= 195 and has_lens:
             score, verdict, reason = 7.0, "PRÜFEN", "Fairer Preis EOS 2000D Kit"
         else:
-            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 200 €)", " · ".join(spec_parts), market_hint, red_flags)
+            return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 175–195 €)", " · ".join(spec_parts), market_hint, red_flags)
     elif model_key in ("600D", "650D"):
         market_hint = "Markt ~120–180 €"
         if price <= 135:
@@ -804,12 +895,11 @@ def evaluate_canon_camera(ad: dict, detail: dict, profile: dict | None = None) -
 
     if has_lens:
         score += 0.5
-    if paylivery or _is_nearby_at(location):
-        score += 0.5
     if any("ohne Akku" in rf or "ohne Ladegerät" in rf or "Kratzer" in rf for rf in red_flags):
         score -= 1.0
 
-    final_score = max(1, min(10, int(round(score))))
+    raw_score = score
+    final_score = max(1, min(10, int(round(raw_score))))
     min_score = int((profile or {}).get("min_score", 7))
     if final_score < min_score:
         return _build_result(
@@ -823,7 +913,8 @@ def evaluate_canon_camera(ad: dict, detail: dict, profile: dict | None = None) -
         )
     if final_score >= 8:
         verdict = "KAUFEN"
-    return _build_result(True, final_score, verdict, reason, " · ".join(spec_parts), market_hint, red_flags)
+    res = _build_result(True, final_score, verdict, reason, " · ".join(spec_parts), market_hint, red_flags)
+    return _apply_shipping_and_location(res, ad, detail, raw_score, min_score)
 
 
 def evaluate_with_gemini(
