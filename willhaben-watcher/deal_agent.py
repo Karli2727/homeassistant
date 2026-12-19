@@ -752,8 +752,27 @@ def evaluate_dnp_printer(ad: dict, detail: dict, profile: dict | None = None) ->
             score, verdict, reason = 7.0, "PRÜFEN", "Fairer DS-RX1 inkl. Papier"
         else:
             return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 450 € bzw. 520 € inkl. Papier)", " · ".join(spec_parts), market_hint)
-    elif re.search(r"\b(ds[\s-]*620a?|qw[\s-]*410|ds[\s-]*820)\b", title_low):
-        m = re.search(r"\b(ds[\s-]*620a?|qw[\s-]*410|ds[\s-]*820)\b", title_low)
+    elif re.search(r"\bds[\s-]*820\b", title_low):
+        spec_parts.insert(0, "DNP DS820")
+        market_hint = "Neupreis ~1.300–1.500 € (20×80 Panorama)"
+        if price <= 450:
+            score, verdict, reason = 9.5, "KAUFEN", "No-Brainer DNP DS820 (20×80 Panorama)"
+        elif price <= 550:
+            score, verdict, reason = 8.0, "KAUFEN", "Sehr guter Preis für DNP DS820"
+        else:
+            return _build_result(False, 5, "SKIP", f"DS820 über Zielpreis (€ {int(price)}, Ziel ≤ 550 €)", " · ".join(spec_parts), market_hint)
+    elif re.search(r"\bds[\s-]*80\b", title_low):
+        spec_parts.insert(0, "DNP DS80")
+        market_hint = "Auslaufmodell 20×30 (NP ehem. ~1.100 €)"
+        if price <= 350:
+            score, verdict, reason = 9.0, "KAUFEN", "Günstiger DNP DS80 (20×30)"
+        elif price <= 450:
+            score, verdict, reason = 7.5, "PRÜFEN", "DNP DS80 Option"
+            red_flags.append("DS80 Auslaufmodell – Gesamtzähler & Medienverfügbarkeit prüfen!")
+        else:
+            return _build_result(False, 5, "SKIP", f"DS80 über Zielpreis (€ {int(price)}, Ziel ≤ 450 €)", " · ".join(spec_parts), market_hint)
+    elif re.search(r"\b(ds[\s-]*620a?|qw[\s-]*410)\b", title_low):
+        m = re.search(r"\b(ds[\s-]*620a?|qw[\s-]*410)\b", title_low)
         model_lbl = m.group(1).upper().replace(" ", "") if m else "DNP"
         spec_parts.insert(0, model_lbl)
         market_hint = "Neupreis ~950–1050 €"
@@ -787,9 +806,277 @@ def evaluate_dnp_printer(ad: dict, detail: dict, profile: dict | None = None) ->
     final_score = max(1, min(10, int(round(raw_score))))
     if final_score < min_score:
         return _build_result(False, final_score, "SKIP", reason, " · ".join(spec_parts), market_hint, red_flags)
-    # DS40 bei > 360 EUR bleibt bewusst "PRÜFEN" (erst Zählerstand klären!)
-    if re.search(r"\bds[\s-]*40\b", title_low) and price > 360:
+    # DS40 bei > 360 EUR bzw. DS80 bei > 350 EUR bleibt bewusst "PRÜFEN" (erst Zählerstand klären!)
+    if (re.search(r"\bds[\s-]*40\b", title_low) and price > 360) or (
+        re.search(r"\bds[\s-]*80\b", title_low) and price > 350
+    ):
         verdict = "PRÜFEN"
+    res = _build_result(True, final_score, verdict, reason, " · ".join(spec_parts), market_hint, red_flags)
+    return _apply_shipping_and_location(res, ad, detail, raw_score, min_score)
+
+
+def evaluate_card_printer(ad: dict, detail: dict, profile: dict | None = None) -> dict:
+    """Deterministische Bewertung für Plastikkarten-/NFC-Kartendrucker (Zebra, Evolis, Retransfer)."""
+    title = str(ad.get("title") or "").strip()
+    desc = str(detail.get("description") or "").strip()
+    full_text = f"{title}\n{desc}"
+    title_low = title.lower()
+    price = ad.get("price_num")
+    min_score = int((profile or {}).get("min_score", 7))
+
+    if RE_WANTED.search(title):
+        return _build_result(False, 1, "SKIP", "Gesuch/Ankauf – kein Verkaufsangebot")
+    if re.search(r"\b(mieten|vermietung|verleih|buchen|tagespreis)\b", title_low):
+        return _build_result(False, 1, "SKIP", "Vermietung/Werbung – kein Verkauf")
+    if RE_DEFECT.search(title) or re.search(
+        r"\b(defekt|bastler|druckkopf\s+defekt|wei[ßs]e\s+streifen|streifen\s+im\s+druck|ungetestet)\b",
+        desc,
+        re.IGNORECASE,
+    ):
+        return _build_result(False, 1, "SKIP", "Defekt/Bastler/Druckkopf-Problem")
+
+    # Etiketten-/Belegdrucker-Blocker (Zebra-Noise verhindern)
+    if re.search(
+        r"\b(etikett\w*|label\w*|paketdrucker|versandetikett\w*|belegdrucker|bondrucker|"
+        r"thermodirekt|gk\s*420|gx\s*420|gx\s*430|zd\s*\d{3}|zt\s*\d{3}|lp\s*2844|"
+        r"tlp\s*\d{3,4}|qln\s*\d{3}|zq\s*\d{3}|gc\s*420)\b",
+        title_low,
+    ):
+        return _build_result(False, 1, "SKIP", "Etiketten-/Belegdrucker – kein Plastikkarten-Drucker")
+
+    # "kompatibel mit" / "passend für" immer als Zubehör abweisen
+    if re.search(r"\b(kompatibel\s+mit|passend\s+f[üu]r)\b", title_low):
+        return _build_result(False, 1, "SKIP", "Kartendrucker-Zubehör/Verbrauchsmaterial")
+
+    # Bundle-Zusätze ("inkl. Farbband" / "mit Farbband") vor dem Zubehör-Check ausblenden
+    title_clean = re.sub(r"\b(?:inkl\.?|mit)\s+[^,;+|/]+", "", title_low)
+    has_consumable = bool(
+        re.search(
+            r"\b(farbband|farbb[äa]nder|ribbon|ymcko?|monochrom|reinigungskarte\w*|"
+            r"reinigungsset|cleaning|druckkopf|printhead|netzteil|kartenrohling\w*|"
+            r"pvc[\s-]*karten|blanko[\s-]*karten|laminat|transferfilm|retransferfilm|"
+            r"ersatzteil|abdeckung|staubschutz|kartenfach|hopper|kassette|lanyard|"
+            r"ausweish[üu]lle)\b",
+            title_clean,
+        )
+    )
+    if has_consumable:
+        return _build_result(False, 1, "SKIP", "Kartendrucker-Zubehör/Verbrauchsmaterial")
+
+    # Uralt-Modelle (Bänder/Treiber problematisch)
+    old_m = re.search(
+        r"\b(p110i?|p120i?|p310i?|p330i?|p420i?|p430i?|zxp[\s-]*(?:series\s*)?1|pebble|dualys|tattoo|badgy[\s-]*1)\b",
+        full_text,
+        re.IGNORECASE,
+    )
+    if old_m:
+        return _build_result(False, 1, "SKIP", f"Veraltetes Kartendrucker-Modell ({old_m.group(0)}) – Bänder/Treiber problematisch")
+
+    if price is None:
+        return _build_result(False, 4, "SKIP", "Kein Preis angegeben")
+    if price < 80:
+        return _build_result(False, 1, "SKIP", f"Preis € {int(price)} zu niedrig (wahrscheinlich Zubehör/Farbband)")
+
+    has_card_kw = bool(re.search(r"\b(kartendrucker|card\s*printer)\b", title_low))
+    search_text = full_text if has_card_kw else title_low
+    is_duplex = bool(re.search(r"\b(dual[\s-]*sided|duplex|beidseitig|doppelseitig|zweiseitig)\b", full_text, re.IGNORECASE))
+
+    spec_parts: list[str] = []
+    red_flags = ["Vor Kauf Testkarten-Foto verlangen (Druckkopf ohne weiße Streifen!)"]
+    market_hint = ""
+    score = 0.0
+    verdict = "SKIP"
+    reason = ""
+
+    if re.search(r"\bzc[\s-]*300\b", search_text, re.IGNORECASE):
+        spec_parts.append("Zebra ZC300" + (" (Duplex)" if is_duplex else ""))
+        market_hint = "Neupreis ~1.200–1.700 €"
+        if is_duplex:
+            if price <= 380:
+                score, verdict, reason = 9.5, "KAUFEN", "No-Brainer Zebra ZC300 (Duplex)"
+            elif price <= 480:
+                score, verdict, reason = 8.0, "KAUFEN", "Sehr guter Preis für Zebra ZC300 (Duplex)"
+            else:
+                return _build_result(False, 5, "SKIP", f"ZC300 Duplex über Zielpreis (€ {int(price)}, Ziel ≤ 480 €)", " · ".join(spec_parts), market_hint, red_flags)
+        else:
+            if price <= 300:
+                score, verdict, reason = 9.5, "KAUFEN", "No-Brainer Zebra ZC300"
+            elif price <= 400:
+                score, verdict, reason = 8.0, "KAUFEN", "Sehr guter Preis für Zebra ZC300"
+            else:
+                return _build_result(False, 5, "SKIP", f"ZC300 über Zielpreis (€ {int(price)}, Ziel ≤ 400 €)", " · ".join(spec_parts), market_hint, red_flags)
+    elif re.search(r"\bzc[\s-]*100\b", search_text, re.IGNORECASE):
+        spec_parts.append("Zebra ZC100")
+        market_hint = "Neupreis ~850–1.050 €"
+        if price <= 190:
+            score, verdict, reason = 9.5, "KAUFEN", "No-Brainer Zebra ZC100"
+        elif price <= 250:
+            score, verdict, reason = 8.0, "KAUFEN", "Sehr guter Preis für Zebra ZC100"
+        else:
+            return _build_result(False, 5, "SKIP", f"ZC100 über Zielpreis (€ {int(price)}, Ziel ≤ 250 €)", " · ".join(spec_parts), market_hint, red_flags)
+    elif re.search(r"\bzxp[\s-]*(?:series\s*)?3\b", search_text, re.IGNORECASE):
+        spec_parts.append("Zebra ZXP Series 3" + (" (Duplex)" if is_duplex else ""))
+        market_hint = "Auslaufmodell, Bänder gut verfügbar"
+        if price <= 150:
+            score, verdict, reason = 9.0, "KAUFEN", "Günstiger Zebra ZXP Series 3"
+        elif price <= 200:
+            score, verdict, reason = 7.5, "PRÜFEN", "Zebra ZXP Series 3 Option"
+        else:
+            return _build_result(False, 5, "SKIP", f"ZXP3 über Zielpreis (€ {int(price)}, Ziel ≤ 200 €)", " · ".join(spec_parts), market_hint, red_flags)
+    elif re.search(r"\bprimacy[\s-]*2\b", search_text, re.IGNORECASE):
+        spec_parts.append("Evolis Primacy 2" + (" (Duplex)" if is_duplex else ""))
+        market_hint = "Neupreis ~1.400–1.900 €"
+        if price <= 420:
+            score, verdict, reason = 9.5, "KAUFEN", "No-Brainer Evolis Primacy 2"
+        elif price <= 520:
+            score, verdict, reason = 8.0, "KAUFEN", "Sehr guter Preis für Evolis Primacy 2"
+        else:
+            return _build_result(False, 5, "SKIP", f"Primacy 2 über Zielpreis (€ {int(price)}, Ziel ≤ 520 €)", " · ".join(spec_parts), market_hint, red_flags)
+    elif re.search(r"\bprimacy\b", search_text, re.IGNORECASE):
+        spec_parts.append("Evolis Primacy" + (" (Duplex)" if is_duplex else ""))
+        market_hint = "Markt gebraucht ~500–750 €"
+        if price <= 260:
+            score, verdict, reason = 9.5, "KAUFEN", "No-Brainer Evolis Primacy"
+        elif price <= 350:
+            score, verdict, reason = 8.0, "KAUFEN", "Sehr guter Preis für Evolis Primacy"
+        else:
+            return _build_result(False, 5, "SKIP", f"Primacy über Zielpreis (€ {int(price)}, Ziel ≤ 350 €)", " · ".join(spec_parts), market_hint, red_flags)
+    elif re.search(r"\b(hdp[\s-]*5000|avansia|zxp[\s-]*(?:series\s*)?[789])\b", search_text, re.IGNORECASE):
+        m = re.search(r"\b(hdp[\s-]*5000|avansia|zxp[\s-]*(?:series\s*)?[789])\b", search_text, re.IGNORECASE)
+        lbl = m.group(1).upper() if m else "Retransfer"
+        spec_parts.append(f"{lbl} (Retransfer)")
+        market_hint = "Retransfer (randlos über NFC-Chip, NP >2.500 €)"
+        if price <= 450:
+            score, verdict, reason = 9.5, "KAUFEN", f"No-Brainer {lbl} Retransfer"
+        elif price <= 550:
+            score, verdict, reason = 8.0, "KAUFEN", f"Sehr guter Preis für {lbl} Retransfer"
+        else:
+            return _build_result(False, 5, "SKIP", f"{lbl} über Zielpreis (€ {int(price)}, Ziel ≤ 550 €)", " · ".join(spec_parts), market_hint, red_flags)
+    else:
+        return _build_result(False, 2, "SKIP", "Kein Ziel-Kartendrucker (ZC100/ZC300/ZXP3/Primacy/Retransfer)")
+
+    raw_score = score
+    final_score = max(1, min(10, int(round(raw_score))))
+    if final_score < min_score:
+        return _build_result(False, final_score, "SKIP", reason, " · ".join(spec_parts), market_hint, red_flags)
+    res = _build_result(True, final_score, verdict, reason, " · ".join(spec_parts), market_hint, red_flags)
+    return _apply_shipping_and_location(res, ad, detail, raw_score, min_score)
+
+
+def evaluate_fineart_printer(ad: dict, detail: dict, profile: dict | None = None) -> dict:
+    """Deterministische Bewertung für Fine-Art Pigment- & Drylab-Rollendrucker (nur Abholung Wien/NÖ)."""
+    title = str(ad.get("title") or "").strip()
+    desc = str(detail.get("description") or "").strip()
+    full_text = f"{title}\n{desc}"
+    title_low = title.lower()
+    location = str(ad.get("location") or "")
+    price = ad.get("price_num")
+    min_score = int((profile or {}).get("min_score", 7))
+
+    if RE_WANTED.search(title):
+        return _build_result(False, 1, "SKIP", "Gesuch/Ankauf – kein Verkaufsangebot")
+    if re.search(r"\b(mieten|vermietung|verleih|leasing|druckservice|wir\s+drucken)\b", title_low):
+        return _build_result(False, 1, "SKIP", "Vermietung/Druckservice – kein Verkauf")
+    if RE_DEFECT.search(title) or re.search(
+        r"\b(defekt|bastler|druckkopf\s+defekt|eingetrocknet|d[üu]sen\s+verstopft|verstopft|"
+        r"wartungsbox\s+voll|waste\s+ink|service\s+required|ungetestet)\b",
+        full_text,
+        re.IGNORECASE,
+    ):
+        return _build_result(False, 1, "SKIP", "Defekt/Bastler/eingetrockneter Druckkopf")
+
+    if re.search(r"\b(kompatibel\s+mit|passend\s+f[üu]r|chip[\s-]*reset)\b", title_low):
+        return _build_result(False, 1, "SKIP", "Tinte/Zubehör – kein Drucker")
+
+    title_clean = re.sub(r"\b(?:inkl\.?|mit)\s+[^,;+|/]+", "", title_low)
+    if re.search(
+        r"\b(tinte|tintenpatrone\w*|patrone\w*|ink\s*cartridge\w*|tintenset|nachf[üu]lltinte|"
+        r"wartungstank|wartungsbox|maintenance\s*box|resttinten\w*|druckkopf|printhead|"
+        r"spindel|untergestell|standfu[ßs]|cutter|schneidemesser|fotopapier|"
+        r"hahnem[üu]hle|hahnemuehle|leinwandrolle|papierrolle)\b",
+        title_clean,
+    ):
+        return _build_result(False, 1, "SKIP", "Tinte/Papier/Zubehör – kein Drucker")
+
+    if price is None:
+        return _build_result(False, 4, "SKIP", "Kein Preis angegeben")
+    if price < 120:
+        return _build_result(False, 1, "SKIP", f"Preis € {int(price)} zu niedrig (wahrscheinlich Tinte/Zubehör/Bastler)")
+
+    # Striktes Abholungs-Gate Wien/NÖ wegen Versandrisiko Druckkopf
+    if not _is_nearby_at(location):
+        return _build_result(False, 2, "SKIP", "Großformat-/Tintenstrahler nur zur Abholung in Wien/NÖ (Versandrisiko Druckkopf)")
+
+    spec_parts: list[str] = []
+    red_flags = ["Vor Abholung zwingend aktuellen Düsentest (Nozzle Check) verlangen!"]
+    market_hint = ""
+    score = 0.0
+    verdict = "SKIP"
+    reason = ""
+
+    re_24 = re.compile(
+        r"\b(sc[\s-]*p[6789]000|sc[\s-]*p7500|sc[\s-]*p9500|pro[\s-]*2000|pro[\s-]*2100|pro[\s-]*4000|pro[\s-]*4100|pro[\s-]*2600|pro[\s-]*4600)\b",
+        re.IGNORECASE,
+    )
+    re_17 = re.compile(
+        r"\b(sc[\s-]*p800|sc[\s-]*p900|sc[\s-]*p5000|sc[\s-]*p5300|pro[\s-]*1000|pro[\s-]*1100)\b",
+        re.IGNORECASE,
+    )
+    re_drylab = re.compile(r"\b(sl[\s-]*d700|sl[\s-]*d800|sl[\s-]*d1000|surelab|de[\s-]*100)\b", re.IGNORECASE)
+    re_4c = re.compile(r"\b(tc[\s-]*20m?|tm[\s-]*200|tm[\s-]*205|tm[\s-]*255|sc[\s-]*t3100\w?)\b", re.IGNORECASE)
+
+    m_24 = re_24.search(title_low)
+    m_17 = re_17.search(title_low)
+    m_dry = re_drylab.search(title_low)
+    m_4c = re_4c.search(title_low)
+
+    if m_24:
+        lbl = m_24.group(1).upper()
+        spec_parts.append(f"{lbl} (24\" Rolle)")
+        market_hint = "24\" Fine-Art Rolle (NP 2.500–3.500 €)"
+        if price <= 550:
+            score, verdict, reason = 9.5, "KAUFEN", f"No-Brainer {lbl} (24\" Fine-Art)"
+        elif price <= 700:
+            score, verdict, reason = 8.0, "KAUFEN", f"Sehr guter Preis für {lbl} (24\" Fine-Art)"
+        else:
+            return _build_result(False, 5, "SKIP", f"{lbl} über Zielpreis (€ {int(price)}, Ziel ≤ 700 €)", " · ".join(spec_parts), market_hint, red_flags)
+    elif m_17:
+        lbl = m_17.group(1).upper()
+        spec_parts.append(f"{lbl} (A2+/17\")")
+        market_hint = "A2+/17\" Fine-Art Pigment (NP ~1.200–1.800 €)"
+        if price <= 350:
+            score, verdict, reason = 9.5, "KAUFEN", f"No-Brainer {lbl} (A2+ Fine-Art)"
+        elif price <= 450:
+            score, verdict, reason = 8.0, "KAUFEN", f"Sehr guter Preis für {lbl} (A2+ Fine-Art)"
+        else:
+            return _build_result(False, 5, "SKIP", f"{lbl} über Zielpreis (€ {int(price)}, Ziel ≤ 450 €)", " · ".join(spec_parts), market_hint, red_flags)
+    elif m_dry:
+        lbl = m_dry.group(1).upper()
+        spec_parts.append(f"{lbl} (Drylab 21×100)")
+        market_hint = "Rollen-Drylab bis 21×100 cm (NP >2.000 €)"
+        if price <= 400:
+            score, verdict, reason = 9.5, "KAUFEN", f"No-Brainer {lbl} (Rollen-Drylab)"
+        elif price <= 500:
+            score, verdict, reason = 8.0, "KAUFEN", f"Sehr guter Preis für {lbl} (Rollen-Drylab)"
+        else:
+            return _build_result(False, 5, "SKIP", f"{lbl} über Zielpreis (€ {int(price)}, Ziel ≤ 500 €)", " · ".join(spec_parts), market_hint, red_flags)
+    elif m_4c:
+        lbl = m_4c.group(1).upper()
+        spec_parts.append(f"{lbl} (24\" 4-Farb)")
+        market_hint = "4-Farb-Rollenplotter (gut für S/W-Poster)"
+        if price <= 250:
+            score, verdict, reason = 9.0, "KAUFEN", f"Günstiger {lbl} (S/W-Posterplotter)"
+        elif price <= 320:
+            score, verdict, reason = 7.5, "PRÜFEN", f"{lbl} Rollenplotter Option"
+        else:
+            return _build_result(False, 5, "SKIP", f"{lbl} über Zielpreis (€ {int(price)}, Ziel ≤ 320 €)", " · ".join(spec_parts), market_hint, red_flags)
+    else:
+        return _build_result(False, 2, "SKIP", "Kein Ziel-Kunstdrucker/Drylab erkannt")
+
+    raw_score = score
+    final_score = max(1, min(10, int(round(raw_score))))
+    if final_score < min_score:
+        return _build_result(False, final_score, "SKIP", reason, " · ".join(spec_parts), market_hint, red_flags)
     res = _build_result(True, final_score, verdict, reason, " · ".join(spec_parts), market_hint, red_flags)
     return _apply_shipping_and_location(res, ad, detail, raw_score, min_score)
 
@@ -1079,6 +1366,32 @@ def evaluate_ad(ad: dict, detail: dict, query: dict, cfg: dict) -> dict | None:
 
     if evaluator == "canon_camera":
         res = evaluate_canon_camera(ad, detail, query)
+        if api_key and ai_rule and res["score"] >= 6:
+            ai_res = evaluate_with_gemini(ad, detail, ai_rule, api_key, model)
+            if ai_res:
+                ai_res["specs"] = res.get("specs", "")
+                if not ai_res.get("market_hint"):
+                    ai_res["market_hint"] = res.get("market_hint", "")
+                ai_res["interesting"] = ai_res["interesting"] and ai_res["score"] >= min_score
+                return ai_res
+        res["interesting"] = res["interesting"] and res["score"] >= min_score
+        return res
+
+    if evaluator == "card_printer":
+        res = evaluate_card_printer(ad, detail, query)
+        if api_key and ai_rule and res["score"] >= 6:
+            ai_res = evaluate_with_gemini(ad, detail, ai_rule, api_key, model)
+            if ai_res:
+                ai_res["specs"] = res.get("specs", "")
+                if not ai_res.get("market_hint"):
+                    ai_res["market_hint"] = res.get("market_hint", "")
+                ai_res["interesting"] = ai_res["interesting"] and ai_res["score"] >= min_score
+                return ai_res
+        res["interesting"] = res["interesting"] and res["score"] >= min_score
+        return res
+
+    if evaluator == "fineart_printer":
+        res = evaluate_fineart_printer(ad, detail, query)
         if api_key and ai_rule and res["score"] >= 6:
             ai_res = evaluate_with_gemini(ad, detail, ai_rule, api_key, model)
             if ai_res:

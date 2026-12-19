@@ -66,7 +66,7 @@
     "query": "DNP Fotodrucker <=600",
     "evaluator": "dnp_printer",
     "min_score": 7,
-    "ai_rule": "DNP Thermosublimations-Fotodrucker (DS-RX1 <= 450 EUR, DS620 <= 580 EUR, DS40 <= 450 EUR) oder guenstiges RX1-Mediaset (<= 115 EUR). Kein WCM/WCM2, keine Abdeckung/Staender, kein Denon, kein DS620-Mediaset, keine Vermietung, kein Defekt."
+    "ai_rule": "DNP Thermosublimations-Fotodrucker (DS-RX1 <= 450 EUR, DS620 <= 580 EUR, DS820 <= 550 EUR, DS80 <= 450 EUR, DS40 <= 450 EUR) oder guenstiges RX1-Mediaset (<= 115 EUR). Kein WCM/WCM2, keine Abdeckung/Staender, kein Denon, kein DS620-Mediaset, keine Vermietung, kein Defekt."
   },
   {
     "id": "dnp_rx1",
@@ -136,5 +136,75 @@
     "evaluator": "canon_camera",
     "min_score": 7,
     "ai_rule": "Canon EOS 2000D Kamera-Body oder Kit <= 175 EUR (Kit <= 195 EUR; Blitzschuh auf Mittenkontakt hinweisen!). Keine einzelnen Objektive, kein Zubehoer, kein Defekt."
+  },
+  {
+    "id": "dnp_ds820",
+    "label": "DNP DS820 (20x80 Panorama)",
+    "enabled": true,
+    "sources": ["willhaben", "ebay"],
+    "query": "DNP DS820 <=600",
+    "evaluator": "dnp_printer",
+    "min_score": 7,
+    "ai_rule": "DNP DS820 Panorama-Fotodrucker (20x80 cm) <= 550 EUR (No-Brainer <= 450 EUR). Kein Mediaset, kein Zubehoer, kein Defekt."
+  },
+  {
+    "id": "card_printer_zebra",
+    "label": "Zebra Kartendrucker",
+    "enabled": true,
+    "sources": ["willhaben", "ebay"],
+    "query": "Zebra Kartendrucker <=520",
+    "evaluator": "card_printer",
+    "min_score": 7,
+    "ai_rule": "Zebra Plastikkarten-/NFC-Kartendrucker (ZC100 <= 250 EUR, ZC300 <= 400 EUR / Duplex <= 480 EUR, ZXP3 <= 200 EUR, ZXP7/8/9 <= 550 EUR). Keine Etikettendrucker, keine Uralt-Modelle (P110i/P330i/ZXP1), kein Farbband/Zubehoer, kein Defekt."
+  },
+  {
+    "id": "card_printer_zebra_zc",
+    "label": "Zebra ZC300",
+    "enabled": true,
+    "sources": ["willhaben", "ebay"],
+    "query": "Zebra ZC300 <=520",
+    "evaluator": "card_printer",
+    "min_score": 7,
+    "ai_rule": "Zebra ZC300 Kartendrucker (Simplex <= 400 EUR, Duplex <= 480 EUR). Kein Farbband/Zubehoer, kein Defekt."
+  },
+  {
+    "id": "card_printer_evolis",
+    "label": "Evolis Primacy",
+    "enabled": true,
+    "sources": ["willhaben", "ebay"],
+    "query": "Evolis Primacy <=550",
+    "evaluator": "card_printer",
+    "min_score": 7,
+    "ai_rule": "Evolis Primacy (<= 350 EUR), Primacy 2 (<= 520 EUR) oder Avansia (<= 550 EUR) Kartendrucker. Kein Farbband/Zubehoer, kein Defekt."
+  },
+  {
+    "id": "fineart_epson_scp",
+    "label": "Epson SureColor Fine-Art (Wien/NÖ)",
+    "enabled": true,
+    "sources": ["willhaben"],
+    "query": "Epson SureColor <=750",
+    "evaluator": "fineart_printer",
+    "min_score": 7,
+    "ai_rule": "Epson SureColor Fine-Art Pigmentdrucker (SC-P800/P900/P5000 <= 450 EUR, SC-P6000/P7000/P7500/P8000/P9000 <= 700 EUR, SC-T3100 <= 320 EUR). Nur Abholung Wien/NOE, keine Tinte/Zubehoer, kein Defekt."
+  },
+  {
+    "id": "fineart_canon_pro",
+    "label": "Canon imagePROGRAF PRO (Wien/NÖ)",
+    "enabled": true,
+    "sources": ["willhaben"],
+    "query": "Canon imagePROGRAF <=750",
+    "evaluator": "fineart_printer",
+    "min_score": 7,
+    "ai_rule": "Canon imagePROGRAF Fine-Art Drucker (PRO-1000/1100 <= 450 EUR, PRO-2000/2100/4000/4100/2600/4600 <= 700 EUR, TC-20/TM-200 <= 320 EUR). Nur Abholung Wien/NOE, keine Tinte/Zubehoer, kein Defekt."
+  },
+  {
+    "id": "fineart_epson_surelab",
+    "label": "Epson SureLab Drylab (Wien/NÖ)",
+    "enabled": true,
+    "sources": ["willhaben"],
+    "query": "Epson SureLab <=550",
+    "evaluator": "fineart_printer",
+    "min_score": 7,
+    "ai_rule": "Epson SureLab Rollen-Drylab (SL-D700/D800/D1000/DE-100) <= 500 EUR. Nur Abholung Wien/NOE, keine Tinte/Papier, kein Defekt."
   }
 ]
