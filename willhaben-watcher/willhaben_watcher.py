@@ -4,6 +4,7 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,10 +23,12 @@ MAX_LOG_BYTES = 512 * 1024
 TRIM_LOG_BYTES = 100 * 1024
 MAX_SEEN_IDS = 300
 MAX_PUSHED_IDS = 500
-MAX_RECENT_NEW = 15
-MAX_RECENT_REJECTED = 20
+MAX_RECENT_NEW = 60
+MAX_RECENT_REJECTED = 50
 MAX_DETAIL_CHECKS_PER_RUN = 8
 QUERY_TTL_DAYS = 14
+DEFAULT_FEED_JSON_PATH = Path("/home/pi/homeassistant/www/willhaben_feed.json")
+DEFAULT_TRIAGE_JSON_PATH = Path("/home/pi/homeassistant/www/willhaben_triage.json")
 
 try:
     import deal_agent
@@ -531,6 +534,120 @@ def send_notifications(
     ha_request(cfg["HA_BASE_URL"], cfg["HA_TOKEN"], service_path, payload=payload)
 
 
+def derive_ad_id(entry: dict) -> str:
+    """Liefert eine stabile, eindeutig erkennbare Inserats-ID."""
+    raw_id = str(entry.get("id") or "").strip()
+    if raw_id:
+        return raw_id
+    url = str(entry.get("url") or "").strip()
+    if url:
+        m_wh = re.search(r"-(\d{6,14})/?(?:\?.*)?$", url)
+        if m_wh:
+            return m_wh.group(1)
+        m_eb = re.search(r"/itm/(?:[^/]+/)?(\d{9,15})(?:\?|$)", url)
+        if m_eb:
+            return f"ebay_{m_eb.group(1)}"
+        digest = hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
+        return f"url_{digest}"
+    fallback = f"{entry.get('title', '')}|{entry.get('price', '')}|{entry.get('found_at', '')}"
+    return f"item_{hashlib.sha1(fallback.encode('utf-8')).hexdigest()[:12]}"
+
+
+def derive_source(entry: dict) -> str:
+    """Erkennt ob ein Eintrag von eBay oder Willhaben stammt."""
+    src = str(entry.get("source") or "").strip().lower()
+    if src in ("ebay", "willhaben"):
+        return src
+    raw_id = str(entry.get("id") or "").lower()
+    url = str(entry.get("url") or "").lower()
+    label = str(entry.get("search_label") or entry.get("label") or "").lower()
+    if raw_id.startswith("ebay_") or "ebay." in url or label.startswith("ebay:"):
+        return "ebay"
+    return "willhaben"
+
+
+def derive_category(label: str, evaluator: str = "") -> str:
+    """Mappt Evaluator oder Label sauber auf die Inbox-Kategorien."""
+    ev = (evaluator or "").strip().lower()
+    if ev == "thinkcentre_tiny":
+        return "PC"
+    if ev == "dnp_printer":
+        return "DNP"
+    if ev == "canon_camera":
+        return "Kamera"
+    if ev == "card_printer":
+        return "Karten"
+    if ev == "fineart_printer":
+        return "Kunstdruck"
+    lbl = (label or "").lower()
+    if any(k in lbl for k in ("thinkcentre", "m720", "m920", "m70q", "m80q", "m90q", "m75q", "tiny", "cpu", "i5-")):
+        return "PC"
+    if any(k in lbl for k in ("dnp", "rx1", "ds620", "ds820", "ds40", "ds80")):
+        return "DNP"
+    if any(k in lbl for k in ("canon eos", "eos ", "100d", "200d", "1300d", "2000d")):
+        return "Kamera"
+    if any(k in lbl for k in ("zebra", "evolis", "primacy", "kartendrucker", "zc100", "zc300", "hdp5000")):
+        return "Karten"
+    if any(k in lbl for k in ("surecolor", "imageprograf", "surelab", "fine-art", "drylab", "sc-p", "pro-")):
+        return "Kunstdruck"
+    return "Manuell"
+
+
+def load_triage(triage_path: Path = DEFAULT_TRIAGE_JSON_PATH) -> dict:
+    """Lädt willhaben_triage.json fehlertolerant."""
+    empty = {"dismissed": [], "starred": [], "updated_at": ""}
+    if not triage_path.exists():
+        return empty
+    try:
+        data = json.loads(triage_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {
+                "dismissed": [str(x) for x in (data.get("dismissed") or []) if x],
+                "starred": [str(x) for x in (data.get("starred") or []) if x],
+                "updated_at": str(data.get("updated_at") or ""),
+            }
+    except (OSError, json.JSONDecodeError):
+        pass
+    return empty
+
+
+def normalize_feed_items(items: list[dict]) -> list[dict]:
+    """Ergänzt fehlende UI-Felder auch rückwirkend für ältere seen_ads.json-Einträge."""
+    result: list[dict] = []
+    for raw in items:
+        if not isinstance(raw, dict):
+            continue
+        item = dict(raw)
+        item["id"] = derive_ad_id(item)
+        item["source"] = derive_source(item)
+        label = str(item.get("search_label") or item.get("label") or "")
+        item["category"] = str(item.get("category") or derive_category(label))
+        item.setdefault("image", "")
+        item.setdefault("specs", "")
+        item.setdefault("market_hint", "")
+        item.setdefault("location", "")
+        rf = item.get("red_flags")
+        item["red_flags"] = [str(x) for x in rf] if isinstance(rf, list) else []
+        result.append(item)
+    return result
+
+
+def write_feed_json(feed_path: Path, payload: dict) -> None:
+    """Schreibt den vollständigen UI-Feed atomar nach www/willhaben_feed.json."""
+    try:
+        if not feed_path.parent.exists():
+            return
+        tmp = feed_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        try:
+            os.chmod(tmp, 0o644)
+        except OSError:
+            pass
+        tmp.replace(feed_path)
+    except OSError as exc:
+        print(f"Warnung: Konnte {feed_path} nicht schreiben: {exc}", file=sys.stderr)
+
+
 def update_ha_sensor(
     cfg: dict[str, str],
     state_text: str,
@@ -540,22 +657,33 @@ def update_ha_sensor(
     recent_new: list[dict],
     recent_rejected: list[dict] | None = None,
     profiles_count: int = 0,
+    inbox_open: int | None = None,
 ) -> None:
-    """Aktualisiert sensor.willhaben_watcher in Home Assistant."""
+    """Aktualisiert sensor.willhaben_watcher in Home Assistant (kompakt, Details in willhaben_feed.json)."""
+    slim_searches = [
+        {
+            **s,
+            "top_ads": (s.get("top_ads") or [])[:2],
+        }
+        for s in searches
+    ]
+    attrs = {
+        "friendly_name": "Willhaben-Watcher",
+        "icon": "mdi:tag-search-outline",
+        "last_check": last_check,
+        "active_count": active_count,
+        "profiles_count": profiles_count,
+        "ai_gemini_active": bool(cfg.get("GEMINI_API_KEY")),
+        "ebay_active": bool(ebay_client and cfg.get("EBAY_CLIENT_ID") and cfg.get("EBAY_CLIENT_SECRET")),
+        "searches": slim_searches,
+        "recent_new": recent_new[:20],
+        "recent_rejected": (recent_rejected or [])[:15],
+    }
+    if inbox_open is not None:
+        attrs["inbox_open"] = inbox_open
     payload = {
         "state": state_text,
-        "attributes": {
-            "friendly_name": "Willhaben-Watcher",
-            "icon": "mdi:tag-search-outline",
-            "last_check": last_check,
-            "active_count": active_count,
-            "profiles_count": profiles_count,
-            "ai_gemini_active": bool(cfg.get("GEMINI_API_KEY")),
-            "ebay_active": bool(ebay_client and cfg.get("EBAY_CLIENT_ID") and cfg.get("EBAY_CLIENT_SECRET")),
-            "searches": searches,
-            "recent_new": recent_new[:MAX_RECENT_NEW],
-            "recent_rejected": (recent_rejected or [])[:MAX_RECENT_REJECTED],
-        },
+        "attributes": attrs,
     }
     ha_request(
         cfg["HA_BASE_URL"],
@@ -701,6 +829,8 @@ def main() -> int:
                     "slot": slot,
                     "label": query["label"],
                     "query": query["raw"],
+                    "source": "ebay",
+                    "category": derive_category(query["label"], query.get("evaluator") or ""),
                     "search_url": query["search_url"],
                     "total_found": 0,
                     "new_count": 0,
@@ -730,6 +860,8 @@ def main() -> int:
                     "slot": slot,
                     "label": query["label"],
                     "query": query["raw"],
+                    "source": "ebay" if is_ebay else "willhaben",
+                    "category": derive_category(query["label"], query.get("evaluator") or ""),
                     "search_url": query["search_url"],
                     "total_found": 0,
                     "new_count": 0,
@@ -810,10 +942,15 @@ def main() -> int:
                             state["recent_rejected"].insert(
                                 0,
                                 {
+                                    "id": derive_ad_id(ad),
+                                    "source": "ebay" if is_ebay else "willhaben",
+                                    "category": derive_category(query["label"], query.get("evaluator") or ""),
                                     "found_at": last_check_str,
                                     "search_label": query["label"],
                                     "title": ad["title"],
                                     "price": ad["price_display"],
+                                    "location": ad.get("location", ""),
+                                    "image": ad.get("image", ""),
                                     "score": ev["score"],
                                     "reason": ev["reason"],
                                     "url": ad["url"],
@@ -841,15 +978,22 @@ def main() -> int:
                     state["recent_new"].insert(
                         0,
                         {
+                            "id": derive_ad_id(ad),
+                            "source": "ebay" if is_ebay else "willhaben",
+                            "category": derive_category(query["label"], query.get("evaluator") or ""),
                             "found_at": last_check_str,
                             "search_label": query["label"],
                             "title": ad["title"],
                             "price": ad["price_display"],
                             "location": ad["location"],
                             "url": ad["url"],
+                            "image": ad.get("image", ""),
                             "score": ev.get("score"),
                             "verdict": ev.get("verdict"),
                             "reason": ev.get("reason"),
+                            "specs": ev.get("specs", ""),
+                            "market_hint": ev.get("market_hint", ""),
+                            "red_flags": ev.get("red_flags") or [],
                         },
                     )
                 state["recent_new"] = state["recent_new"][:MAX_RECENT_NEW]
@@ -862,10 +1006,12 @@ def main() -> int:
 
         top_ads = [
             {
+                "id": derive_ad_id(ad),
                 "title": ad["title"],
                 "price": ad["price_display"],
                 "location": ad["location"],
                 "url": ad["url"],
+                "image": ad.get("image", ""),
                 "published": ad["published"],
             }
             for ad in ads[:3]
@@ -876,6 +1022,8 @@ def main() -> int:
                 "slot": slot,
                 "label": query["label"],
                 "query": query["raw"],
+                "source": "ebay" if is_ebay else "willhaben",
+                "category": derive_category(query["label"], query.get("evaluator") or ""),
                 "search_url": query["search_url"],
                 "total_found": rows_found,
                 "new_count": len(new_ads),
@@ -895,15 +1043,35 @@ def main() -> int:
             sensor_state = "Fehler"
         else:
             sensor_state = f"{len(parsed_slots)} aktiv"
+        triage = load_triage(DEFAULT_TRIAGE_JSON_PATH)
+        dismissed_set = set(triage.get("dismissed") or [])
+        recent_new_norm = normalize_feed_items(state.get("recent_new", []))[:MAX_RECENT_NEW]
+        recent_rej_norm = normalize_feed_items(state.get("recent_rejected", []))[:MAX_RECENT_REJECTED]
+        inbox_open = sum(1 for item in recent_new_norm if item["id"] not in dismissed_set)
+        feed_payload = {
+            "generated_at": last_check_str,
+            "generated_iso": now_utc.isoformat(timespec="seconds"),
+            "state": sensor_state,
+            "active_count": len(parsed_slots),
+            "profiles_count": len(deal_profiles),
+            "ai_gemini_active": bool(cfg.get("GEMINI_API_KEY")),
+            "ebay_active": bool(ebay_client and cfg.get("EBAY_CLIENT_ID") and cfg.get("EBAY_CLIENT_SECRET")),
+            "inbox_open": inbox_open,
+            "recent_new": recent_new_norm,
+            "recent_rejected": recent_rej_norm,
+            "searches": searches_attr,
+        }
+        write_feed_json(DEFAULT_FEED_JSON_PATH, feed_payload)
         update_ha_sensor(
             cfg,
             sensor_state,
             last_check_str,
             len(parsed_slots),
             searches_attr,
-            state.get("recent_new", []),
-            state.get("recent_rejected", []),
+            recent_new_norm,
+            recent_rej_norm,
             len(deal_profiles),
+            inbox_open=inbox_open,
         )
 
     return 1 if errors == len(parsed_slots) else 0
