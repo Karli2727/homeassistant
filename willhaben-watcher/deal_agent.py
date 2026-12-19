@@ -24,7 +24,8 @@ RE_ACCESSORY = re.compile(
     r"bildschirm|tastatur|kabel|caddy|hdd[\s-]*rahmen|dvd[\s-]*laufwerk|laufwerk|"
     r"leergehäuse|leergehaeuse|nur\s+gehäuse|nur\s+gehaeuse|ram[\s-]*riegel|"
     r"arbeitsspeicher\s+ddr|lüfter|luefter|kühler|kuehler|heatsink|mainboard\s+nur|"
-    r"ersatzteil|io[\s-]*shield|blenden?|riser[\s-]*card|pcie[\s-]*riser)\b",
+    r"ersatzteil|io[\s-]*shield|blenden?|riser[\s-]*card|pcie[\s-]*riser|"
+    r"add[\s-]*on|punch[\s-]*out|rack\s+1he|10\s*zoll\s+rack)\b",
     re.IGNORECASE,
 )
 
@@ -253,10 +254,16 @@ RE_PICKUP_ONLY = re.compile(
 )
 
 
+EU_COUNTRIES = {
+    "AT", "DE", "NL", "BE", "FR", "IT", "ES", "PL", "CZ", "SK", "HU", "SI", "HR",
+    "DK", "SE", "FI", "IE", "PT", "LU", "RO", "BG", "GR", "EE", "LV", "LT", "CY", "MT",
+}
+
+
 def _apply_shipping_and_location(
     res: dict, ad: dict, detail: dict, raw_score: float, min_score: int = 7
 ) -> dict:
-    """Wendet PayLivery- & Standort-Logik einheitlich auf alle Evaluatoren an."""
+    """Wendet PayLivery- / eBay- & Standort-Logik einheitlich auf alle Evaluatoren an."""
     if not res.get("interesting"):
         return res
 
@@ -269,8 +276,28 @@ def _apply_shipping_and_location(
     nearby = _is_nearby_at(location)
     pickup_only = bool(RE_PICKUP_ONLY.search(full_text))
 
-    specs_list = [s.strip() for s in str(res.get("specs") or "").split("·") if s.strip() and "paylivery" not in s.lower()]
+    specs_list = [
+        s.strip()
+        for s in str(res.get("specs") or "").split("·")
+        if s.strip() and "paylivery" not in s.lower() and "käuferschutz" not in s.lower()
+    ]
     red_flags = list(res.get("red_flags") or [])
+
+    # eBay-Sonderbehandlung: Zoll-Filter (nur EU) + eBay Käuferschutz Badge
+    if ad.get("source") == "ebay" or detail.get("source") == "ebay":
+        country = str(detail.get("country") or "").upper().strip()
+        if country and country not in EU_COUNTRIES:
+            res["interesting"] = False
+            res["verdict"] = "SKIP"
+            res["score"] = min(2, int(res.get("score") or 2))
+            res["reason"] = f"Standort {country} (außerhalb EU / Zoll)"
+            res["specs"] = " · ".join(specs_list)
+            res["red_flags"] = red_flags
+            return res
+        badge = f"🛡️ eBay Käuferschutz ({country})" if country else "🛡️ eBay Käuferschutz"
+        specs_list.append(badge)
+        res["specs"] = " · ".join(specs_list)
+        return res
 
     if paylivery:
         if isinstance(paylivery_price, (int, float)) and paylivery_price > 0:
@@ -357,7 +384,7 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
         )
         if not is_bundle:
             return _build_result(False, 1, "SKIP", "Zubehör/Monitor – kein Mini-PC")
-    if price is not None and price < 25:
+    if price is not None and price < 55:
         return _build_result(False, 1, "SKIP", f"Preis € {int(price)} zu niedrig (wahrscheinlich Zubehör/Platzhalter)")
 
     # Einzel-CPU ohne ThinkCentre-/Mini-PC-Hinweis nicht als Mini-PC bewerten
@@ -652,22 +679,23 @@ def evaluate_dnp_printer(ad: dict, detail: dict, profile: dict | None = None) ->
         return _build_result(False, 1, "SKIP", "Defekt/Bastler/ungetestet")
 
     has_media_kw = bool(
-        re.search(r"\b(media(?:set)?|farbband|ribbon|verbrauchsmaterial|material)\b", title_low)
+        re.search(r"\b(media(?:set)?|farbband|ribbon|verbrauchsmaterial|material|perforiert|gelocht|profi\s+drucke|mengenrabatt)\b", title_low)
         or (
-            re.search(r"\b(papier|fotopapier|rollen)\b", title_low)
-            and not re.search(r"\b(fotodrucker|drucker|printer)\b", title_low)
+            re.search(r"\b(papier|fotopapier|rollen|10\s*x\s*15|15\s*x\s*20|15\s*x\s*23|6\s*x\s*8|6\s*x\s*9|4\s*x\s*6|\d+\s*drucke)\b", title_low)
+            and not re.search(r"\b(fotodrucker|printer)\b", title_low)
         )
     )
 
     if re.search(
-        r"\b(wcm\s*plus|airprint|abdeckung|ständer|staender|standfuss|cover|flightcase|koffer|tasche|"
+        r"\b(wcm\s*plus|airprint|abdeckung|ständer|staender|standfuss|cover|flightcase|"
         r"auffangschale|scrap\s*box|tray|papierhalter|spindel|adapter)\b",
         title_low,
-    ) and not (
-        re.search(r"\b(ds[\s-]*rx1(?:hs)?|ds[\s-]*620a?|qw[\s-]*410|ds[\s-]*40|ds[\s-]*820|fotobox|photobox)\b", title_low)
-        and re.search(r"\b(drucker|printer|fotodrucker|inkl\.?\s+koffer|inkl\.?\s+case|fotobox|photobox)\b", title_low)
     ):
         return _build_result(False, 1, "SKIP", "DNP-Zubehör (kein Drucker/Mediaset)")
+    if re.search(r"\b(koffer|tasche)\b", title_low) and not re.search(
+        r"\b(inkl\.?\s+koffer|inkl\.?\s+case|mit\s+koffer|fotobox|photobox)\b", title_low
+    ):
+        return _build_result(False, 1, "SKIP", "DNP-Zubehör (Koffer/Tasche)")
 
     if price is None:
         return _build_result(False, 4, "SKIP", "Kein Preis angegeben")
@@ -780,11 +808,14 @@ def evaluate_canon_camera(ad: dict, detail: dict, profile: dict | None = None) -
         return _build_result(False, 1, "SKIP", "EOS 4000D – Plastikbajonett & kein Mittenkontakt")
 
     if re.search(
-        r"\b(nur\s+tasche|akku\s+f[üu]r|ladeger[äa]t\s+f[üu]r|fernausl[öo]ser|dummy[\s-]*akku|"
-        r"tragegurt|handbuch|leerkarton|ovp\s+ohne|nur\s+ovp|nur\s+karton)\b",
+        r"\b(nur\s+tasche|akku|akkus|ladeger[äa]t|netzteil|fernausl[öo]ser|dummy[\s-]*akku|"
+        r"tragegurt|handbuch|leerkarton|ovp\s+ohne|nur\s+ovp|nur\s+karton|patona|"
+        r"hard\s+case|camera\s+case|camera\s+bag|tripod|stativ|adapterring|kompatibel\s+mit)\b",
         title_low,
     ):
         return _build_result(False, 1, "SKIP", "Kamera-Zubehör – kein Body")
+    if price is not None and price < 55:
+        return _build_result(False, 1, "SKIP", f"Preis € {int(price)} zu niedrig (wahrscheinlich Zubehör)")
 
     if RE_DEFECT.search(title) or re.search(
         r"\b(defekt|bastler|err\s*01|err\s*20|err\s*99|verschluss\s+defekt|spiegel\s+defekt|display\s+defekt|wasserschaden)\b",

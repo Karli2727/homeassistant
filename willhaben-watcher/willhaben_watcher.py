@@ -32,6 +32,11 @@ try:
 except ImportError:
     deal_agent = None
 
+try:
+    import ebay_client
+except ImportError:
+    ebay_client = None
+
 HTTP_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -54,13 +59,23 @@ def load_config() -> dict[str, str]:
             key, val = line.split("=", 1)
             cfg[key.strip()] = val.strip().strip('"').strip("'")
 
-    for key in ("HA_BASE_URL", "HA_TOKEN", "NOTIFY_SERVICE", "GEMINI_API_KEY", "GEMINI_MODEL"):
+    for key in (
+        "HA_BASE_URL",
+        "HA_TOKEN",
+        "NOTIFY_SERVICE",
+        "GEMINI_API_KEY",
+        "GEMINI_MODEL",
+        "EBAY_CLIENT_ID",
+        "EBAY_CLIENT_SECRET",
+        "EBAY_INTERVAL_MIN",
+    ):
         if key in os.environ and os.environ[key]:
             cfg[key] = os.environ[key]
 
     cfg.setdefault("HA_BASE_URL", DEFAULT_HA_BASE_URL)
     cfg.setdefault("NOTIFY_SERVICE", DEFAULT_NOTIFY_SERVICE)
     cfg.setdefault("GEMINI_MODEL", "gemini-2.5-flash")
+    cfg.setdefault("EBAY_INTERVAL_MIN", "10")
     return cfg
 
 
@@ -235,8 +250,8 @@ def parse_query(raw: str) -> dict | None:
     }
 
 
-def load_deal_profiles(profiles_file: Path) -> list[tuple[str, dict]]:
-    """Lädt aktive Deal-Profile aus deal_profiles.json."""
+def load_deal_profiles(profiles_file: Path, cfg: dict[str, str] | None = None) -> list[tuple[str, dict]]:
+    """Lädt aktive Deal-Profile (Willhaben + optional eBay) aus deal_profiles.json."""
     if not profiles_file.exists():
         return []
     try:
@@ -246,22 +261,49 @@ def load_deal_profiles(profiles_file: Path) -> list[tuple[str, dict]]:
         return []
     if not isinstance(raw_list, list):
         return []
+    ebay_ready = bool(
+        cfg and ebay_client and cfg.get("EBAY_CLIENT_ID") and cfg.get("EBAY_CLIENT_SECRET")
+    )
     result: list[tuple[str, dict]] = []
+    ebay_idx = 0
     for idx, entry in enumerate(raw_list, 1):
         if not isinstance(entry, dict) or not entry.get("enabled", True):
             continue
-        parsed = parse_query(str(entry.get("query") or ""))
-        if not parsed:
+        base_parsed = parse_query(str(entry.get("query") or ""))
+        if not base_parsed:
             continue
-        if entry.get("label"):
-            parsed["label"] = str(entry["label"]).strip()
-        if entry.get("ai_rule"):
-            parsed["ai_rule"] = str(entry["ai_rule"]).strip()
-        parsed["evaluator"] = str(entry.get("evaluator") or "").strip()
-        parsed["min_score"] = int(entry.get("min_score") or 7)
+        base_label = str(entry.get("label") or base_parsed["label"]).strip()
+        ai_rule = str(entry.get("ai_rule") or base_parsed.get("ai_rule") or "").strip()
+        evaluator = str(entry.get("evaluator") or "").strip()
+        min_score = int(entry.get("min_score") or 7)
         prof_id = str(entry.get("id") or f"p{idx}").strip()
-        parsed["norm_key"] = f"profile:{prof_id}:{parsed['norm_key']}"
-        result.append((f"P{idx}", parsed))
+        sources = entry.get("sources") or ["willhaben"]
+        if isinstance(sources, str):
+            sources = [sources]
+        sources_low = [str(s).strip().lower() for s in sources]
+
+        if "willhaben" in sources_low:
+            p_wh = dict(base_parsed)
+            p_wh["source"] = "willhaben"
+            p_wh["label"] = base_label
+            p_wh["ai_rule"] = ai_rule
+            p_wh["evaluator"] = evaluator
+            p_wh["min_score"] = min_score
+            p_wh["norm_key"] = f"profile:{prof_id}:{base_parsed['norm_key']}"
+            result.append((f"P{idx}", p_wh))
+
+        if "ebay" in sources_low and ebay_ready:
+            ebay_idx += 1
+            p_eb = dict(base_parsed)
+            p_eb["source"] = "ebay"
+            p_eb["label"] = f"eBay: {base_label}"
+            p_eb["ai_rule"] = ai_rule
+            p_eb["evaluator"] = evaluator
+            p_eb["min_score"] = min_score
+            if entry.get("ebay_keyword"):
+                p_eb["ebay_keyword"] = str(entry["ebay_keyword"]).strip()
+            p_eb["norm_key"] = f"ebay_profile:{prof_id}:{base_parsed['norm_key']}"
+            result.append((f"E{ebay_idx}", p_eb))
     return result
 
 
@@ -433,9 +475,11 @@ def send_notifications(
                 data_block["image"] = ad["image"]
 
             ev = ad.get("deal_eval")
+            is_ebay = ad.get("source") == "ebay" or query.get("source") == "ebay"
+            src_prefix = "eBay " if is_ebay else ""
             if isinstance(ev, dict):
                 icon = "🔥" if ev.get("verdict") == "KAUFEN" else "👀"
-                title_text = f"{icon} {ev.get('verdict')} ({ev.get('score')}/10) – {label}"
+                title_text = f"{icon} {src_prefix}{ev.get('verdict')} ({ev.get('score')}/10) – {label}"
                 lines = [
                     ad["title"],
                     f"{ad['price_display']} · {ad['location']}"
@@ -450,7 +494,7 @@ def send_notifications(
                     lines.append("⚠ " + ", ".join(ev["red_flags"]))
                 msg_text = "\n".join(lines)
             else:
-                title_text = f"Willhaben: {label}"
+                title_text = f"{'eBay' if is_ebay else 'Willhaben'}: {label}"
                 msg_text = f"{ad['title']}\n{ad['price_display']} · {ad['location']}"
 
             payload = {
@@ -507,6 +551,7 @@ def update_ha_sensor(
             "active_count": active_count,
             "profiles_count": profiles_count,
             "ai_gemini_active": bool(cfg.get("GEMINI_API_KEY")),
+            "ebay_active": bool(ebay_client and cfg.get("EBAY_CLIENT_ID") and cfg.get("EBAY_CLIENT_SECRET")),
             "searches": searches,
             "recent_new": recent_new[:MAX_RECENT_NEW],
             "recent_rejected": (recent_rejected or [])[:MAX_RECENT_REJECTED],
@@ -543,6 +588,11 @@ def main() -> int:
         "--test-agent",
         action="store_true",
         help="Im Dry-Run aktuelle Top-Inserate live durch den Deal-Agenten bewerten",
+    )
+    parser.add_argument(
+        "--force-ebay",
+        action="store_true",
+        help="eBay-Abruf sofort ausführen (ignoriert den 10-Minuten-Takt)",
     )
     parser.add_argument(
         "--dry-run",
@@ -599,8 +649,27 @@ def main() -> int:
         if parsed:
             parsed_slots.append((str(slot), parsed))
 
-    deal_profiles = load_deal_profiles(args.profiles_file)
+    deal_profiles = load_deal_profiles(args.profiles_file, cfg)
     parsed_slots.extend(deal_profiles)
+
+    try:
+        ebay_interval_min = max(2, int(cfg.get("EBAY_INTERVAL_MIN") or 10))
+    except ValueError:
+        ebay_interval_min = 10
+    ebay_due = bool(args.force_ebay or args.test_agent)
+    if not ebay_due:
+        last_ebay_raw = str(state.get("last_ebay_check") or "")
+        if not last_ebay_raw:
+            ebay_due = True
+        else:
+            try:
+                last_ebay_dt = datetime.fromisoformat(last_ebay_raw)
+                if last_ebay_dt.tzinfo is None:
+                    last_ebay_dt = last_ebay_dt.replace(tzinfo=timezone.utc)
+                ebay_due = (now_utc - last_ebay_dt).total_seconds() >= ebay_interval_min * 60
+            except ValueError:
+                ebay_due = True
+    ebay_ran_this_cycle = False
 
     if not parsed_slots:
         print("Keine aktiven Willhaben-Suchaufträge eingetragen.")
@@ -625,12 +694,34 @@ def main() -> int:
     new_pushed_this_run: list[str] = []
 
     for idx, (slot, query) in enumerate(parsed_slots):
+        is_ebay = query.get("source") == "ebay"
+        if is_ebay and not ebay_due:
+            searches_attr.append(
+                {
+                    "slot": slot,
+                    "label": query["label"],
+                    "query": query["raw"],
+                    "search_url": query["search_url"],
+                    "total_found": 0,
+                    "new_count": 0,
+                    "status": f"Wartet ({ebay_interval_min}-Min.-Takt)",
+                    "top_ads": [],
+                }
+            )
+            continue
+
         if idx > 0:
-            time.sleep(1.5)
+            time.sleep(0.4 if is_ebay else 1.5)
 
         norm_key = query["norm_key"]
         try:
-            rows_found, ads = fetch_willhaben_ads(query)
+            if is_ebay:
+                ebay_ran_this_cycle = True
+                rows_found, ads = ebay_client.fetch_ebay_ads(
+                    query, cfg["EBAY_CLIENT_ID"], cfg["EBAY_CLIENT_SECRET"]
+                )
+            else:
+                rows_found, ads = fetch_willhaben_ads(query)
         except Exception as exc:
             errors += 1
             print(f"[Slot {slot}] Fehler bei '{query['label']}': {exc}", file=sys.stderr)
@@ -677,14 +768,17 @@ def main() -> int:
             if args.test_agent and deal_agent and (query.get("evaluator") or query.get("ai_rule")):
                 print(f"  [Deal-Agent Live-Test für '{query['label']}']")
                 for ad in ads[:5]:
-                    time.sleep(0.6)
-                    det = deal_agent.fetch_ad_details(ad["url"], HTTP_HEADERS)
+                    if ad.get("prefetched_detail"):
+                        det = ad["prefetched_detail"]
+                    else:
+                        time.sleep(0.6)
+                        det = deal_agent.fetch_ad_details(ad["url"], HTTP_HEADERS)
                     ev = deal_agent.evaluate_ad(ad, det, query, cfg)
                     if ev:
-                        pl = " [PL]" if det.get("paylivery") else ""
+                        pl = " [eBay]" if is_ebay else (" [PL]" if det.get("paylivery") else "")
                         print(
-                            f"    [{ev['score']:>2}/10 {ev['verdict']:<6}] {ad['price_display']:<7}{pl} | "
-                            f"{ad['title'][:58]} | {ev['reason']}"
+                            f"    [{ev['score']:>2}/10 {ev['verdict']:<6}] {ad['price_display']:<18}{pl} | "
+                            f"{ad['title'][:52]} | {ev['reason']}"
                         )
             else:
                 for ad in ads[:5]:
@@ -698,11 +792,14 @@ def main() -> int:
             for ad in new_ads:
                 if ad["id"] in pushed_set:
                     continue
-                if use_agent and detail_checks_used < MAX_DETAIL_CHECKS_PER_RUN:
-                    if detail_checks_used > 0:
-                        time.sleep(0.6)
-                    detail_checks_used += 1
-                    det = deal_agent.fetch_ad_details(ad["url"], HTTP_HEADERS)
+                if use_agent and (ad.get("prefetched_detail") or detail_checks_used < MAX_DETAIL_CHECKS_PER_RUN):
+                    if ad.get("prefetched_detail"):
+                        det = ad["prefetched_detail"]
+                    else:
+                        if detail_checks_used > 0:
+                            time.sleep(0.6)
+                        detail_checks_used += 1
+                        det = deal_agent.fetch_ad_details(ad["url"], HTTP_HEADERS)
                     ev = deal_agent.evaluate_ad(ad, det, query, cfg)
                     if ev is not None:
                         ad["deal_eval"] = ev
@@ -788,6 +885,8 @@ def main() -> int:
         )
 
     if not args.dry_run:
+        if ebay_ran_this_cycle:
+            state["last_ebay_check"] = now_utc.isoformat(timespec="seconds")
         if new_pushed_this_run:
             merged_pushed = new_pushed_this_run + [i for i in pushed_list if i not in set(new_pushed_this_run)]
             state["pushed_ids"] = merged_pushed[:MAX_PUSHED_IDS]
