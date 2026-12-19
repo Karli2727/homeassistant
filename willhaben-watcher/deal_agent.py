@@ -47,8 +47,20 @@ RE_OLD_CPU = re.compile(
     re.IGNORECASE,
 )
 
-RE_UPGRADE_BASE_CPU = re.compile(
-    r"\b(?:pentium\s*(?:gold\s*)?g5\d{3}t?|i3[\s-]*[89]100t?)\b",
+RE_WEAK_CPU = re.compile(
+    r"\b(?:"
+    r"celeron|pentium(?:\s+gold)?|g[567]400t?|athlon|amd\s*a(?:[4689]|1[02])"
+    r"|(?:core\s*)?i3(?:[\s-]*\d{4,5}\w?)?"
+    r"|ryzen\s*3(?:\s*pro)?(?:\s*\d{4}ge?)?"
+    r")\b",
+    re.IGNORECASE,
+)
+
+RE_STRONG_CPU_ANY = re.compile(
+    r"\b(?:"
+    r"(?:core\s*)?i[57][\s-]*(?:[89]\d{3}|1[0-4]\d{3})\w?"
+    r"|ryzen\s*[57]\s*(?:pro\s*)?(?:2400|3400|4650|4750|5650|5750|5600|5700|8[567]\d\d)\w*"
+    r")\b",
     re.IGNORECASE,
 )
 
@@ -95,7 +107,7 @@ RE_RYZEN_M75Q_G2 = re.compile(
 
 RE_RYZEN_M75Q_G1 = re.compile(
     r"\bm75q(?:\s*(?:gen\s*1|-\s*1))?\b"
-    r"|\bryzen\s*[35]\s*(?:pro\s*)?(?:2200|2400|3200|3400)ge?\b",
+    r"|\bryzen\s*5\s*(?:pro\s*)?(?:2400|3400)ge?\b",
     re.IGNORECASE,
 )
 
@@ -411,15 +423,27 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
     if old_cpu_m:
         return _build_result(False, 1, "SKIP", f"Alte CPU ({old_cpu_m.group(0)}) – mind. 8. Gen nötig")
 
-    if re.search(r"\b(celeron|pentium|athlon|amd\s*a[4689])\b", title, re.IGNORECASE):
-        if not (
-            has_pc_model_in_title
-            and RE_MODEL_GEN8_9.search(title)
-            and RE_UPGRADE_BASE_CPU.search(title)
-            and price is not None
-            and price <= 75
-        ):
-            return _build_result(False, 2, "SKIP", "Schwache CPU (Celeron/Pentium/AMD A-Serie)")
+    weak_title = RE_WEAK_CPU.search(title)
+    if weak_title and not RE_STRONG_CPU_ANY.search(title):
+        return _build_result(
+            False,
+            2,
+            "SKIP",
+            f"Schwache CPU ({weak_title.group(0)}) – gesucht wird fertiger i5/i7/Ryzen 5+",
+        )
+
+    weak_desc = RE_WEAK_CPU.search(desc)
+    if (
+        weak_desc
+        and not RE_STRONG_CPU_ANY.search(full_text)
+        and not re.search(r"\b(?:core\s*)?i[57]\b|\bryzen\s*[57]\b", title, re.IGNORECASE)
+    ):
+        return _build_result(
+            False,
+            2,
+            "SKIP",
+            f"Schwache CPU im Text ({weak_desc.group(0)}) – gesucht wird fertiger i5/i7/Ryzen 5+",
+        )
 
     # 2. RAM / SSD / Flags
     ram_gb, ssd_gb = _extract_ram_ssd(full_text)
@@ -518,7 +542,6 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
             return _build_result(False, 2, "SKIP", "Alte CPU im Beschreibungstext")
 
         strong_cpu = RE_CPU_GEN8_9_STRONG.search(full_text)
-        upgrade_base = RE_UPGRADE_BASE_CPU.search(full_text)
 
         if strong_cpu:
             cpu_label = strong_cpu.group(1).upper()
@@ -531,13 +554,6 @@ def evaluate_thinkcentre_tiny(ad: dict, detail: dict, profile: dict | None = Non
                 base_score, verdict, reason = 7.0, "PRÜFEN", f"Fairer Preis {tier_name} ({cpu_label}, 16 GB)"
             else:
                 return _build_result(False, 5, "SKIP", f"Über Zielpreis (€ {int(price)}, Ziel ≤ 150–165 € für {tier_name})", " · ".join(spec_parts), market_hint, red_flags)
-        elif upgrade_base:
-            cpu_label = upgrade_base.group(0)
-            spec_parts.insert(0, cpu_label)
-            if price <= 75:
-                base_score, verdict, reason = 7.5, "PRÜFEN", f"Günstige Upgrade-Basis ({cpu_label}, +CPU-Tausch)"
-            else:
-                return _build_result(False, 3, "SKIP", f"Nur {cpu_label} für € {int(price)} (Upgrade-Basis nur ≤ 75 €)", " · ".join(spec_parts), market_hint, red_flags)
         else:
             if price <= 120:
                 base_score, verdict, reason = 7.0, "PRÜFEN", f"Günstiger {tier_name} – CPU im Inserat prüfen"

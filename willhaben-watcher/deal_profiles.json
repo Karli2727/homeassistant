@@ -7,7 +7,7 @@
     "query": "ThinkCentre Tiny <=280",
     "evaluator": "thinkcentre_tiny",
     "min_score": 7,
-    "ai_rule": "Lenovo ThinkCentre Tiny ab Intel 8. Gen (M720q/M920q/M70q/M80q/M90q/P330+) oder Ryzen M75q Gen 2 als günstiger Deal für Fotobox/Kiosk. Kein M73/M93/M700/M710q/M910q/M625q, kein Defekt, kein Gesuch, kein Zubehör."
+    "ai_rule": "Lenovo ThinkCentre Tiny mit i5/i7 ab Intel 8. Gen (M720q/M920q/M70q/M80q/M90q/P330+) oder Ryzen 5/7 M75q als günstiger Deal für Fotobox/Kiosk. Kein M73/M93/M700/M710q/M910q/M625q, kein Celeron/Pentium/i3/Ryzen 3, kein Defekt, kein Gesuch, kein Zubehör."
   },
   {
     "id": "lenovo_m720q",
@@ -17,7 +17,7 @@
     "query": "Lenovo M720q <=200",
     "evaluator": "thinkcentre_tiny",
     "min_score": 7,
-    "ai_rule": "Lenovo ThinkCentre M720q Tiny mit i5/i7 der 8./9. Gen bis max. 175 EUR (Schnäppchen <= 155 EUR), oder Pentium/i3 als Upgrade-Basis <= 75 EUR. Kein Defekt, kein Gesuch, kein Zubehör."
+    "ai_rule": "Lenovo ThinkCentre M720q Tiny mit i5/i7 der 8./9. Gen bis max. 175 EUR (Schnäppchen <= 155 EUR). Kein Defekt, kein Gesuch, kein Zubehör."
   },
   {
     "id": "lenovo_m920q",
@@ -42,7 +42,7 @@
   {
     "id": "cpu_i5_8500t",
     "label": "CPU i5-8500T",
-    "enabled": true,
+    "enabled": false,
     "sources": ["willhaben", "ebay"],
     "query": "i5-8500T <=80",
     "evaluator": "cpu_lga1151v2",
@@ -52,7 +52,7 @@
   {
     "id": "cpu_i5_9500t",
     "label": "CPU i5-9500T",
-    "enabled": true,
+    "enabled": false,
     "sources": ["willhaben", "ebay"],
     "query": "i5-9500T <=90",
     "evaluator": "cpu_lga1151v2",
